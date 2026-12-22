@@ -7,6 +7,9 @@ use super::*;
 impl App {
     /// 返回实际生效的启动页面（`editor.startupView`）：终端模块关闭时「终端」按开始页处理。
     pub(in crate::app) fn startup_view(&self) -> StartupView {
+        if self.terminal_only {
+            return StartupView::Terminal;
+        }
         match self.config.startup_view.unwrap_or_default() {
             StartupView::Terminal if !self.terminal_enabled() => StartupView::StartPage,
             view => view,

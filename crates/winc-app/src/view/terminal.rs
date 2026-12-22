@@ -586,7 +586,7 @@ fn draw_band(app: &App, frame: &mut Frame<'_>, tab: &TermTab, row: ViewRow, at: 
     let Some(color) = band_color(&app.palette, block) else {
         return;
     };
-    let line = row.line(tab);
+    let line = tab.row_line(row);
     let last = match row {
         ViewRow::Fold(..) => true,
         ViewRow::Line(line) => line + 1 == tab.block_end(block),

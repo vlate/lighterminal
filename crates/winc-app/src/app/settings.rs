@@ -408,15 +408,23 @@ impl App {
                 self.settings_show_page(page);
             }
             crate::winc::SettingsTarget::Setting(setting) => {
+                if self.terminal_only && setting.page() != SettingsPage::Terminal {
+                    return;
+                }
                 self.settings_show_page(setting.page());
                 self.settings.selected = setting;
                 self.settings.keyboard = true;
                 self.settings_scroll_into_view();
             }
             crate::winc::SettingsTarget::Plugin(index) => {
-                self.open_plugin_settings_local(index);
+                if !self.terminal_only {
+                    self.open_plugin_settings_local(index);
+                }
             }
             crate::winc::SettingsTarget::Shortcut(row) => {
+                if self.terminal_only {
+                    return;
+                }
                 self.settings_show_page(SettingsPage::Keys);
                 self.set_recording(false);
                 self.settings.keys_query.set_text("");
@@ -455,7 +463,11 @@ impl App {
         self.settings.scroll = 0.0;
         self.settings.plugin_page = None;
         self.settings.plugin_list_scroll = None;
-        self.settings.selected = Setting::default();
+        self.settings.selected = if self.terminal_only {
+            Setting::TerminalShell
+        } else {
+            Setting::default()
+        };
         self.settings.logo_played = false;
         self.settings.search.set_text("");
         self.settings.plugin_query.set_text("");
@@ -700,6 +712,7 @@ impl App {
             lsp: self.motion.module_fx.lsp.share(self.lsp_enabled()),
             debug: self.motion.module_fx.debug.share(self.debug_enabled()),
             plugins: self.plugins_enabled(),
+            terminal_only: self.terminal_only,
             editing: self.settings.editing.as_ref().map(|(s, _)| *s),
             nav_scroll: self.settings.nav_scroll,
             scroll: self.settings.scroll,
@@ -740,6 +753,7 @@ impl App {
             lsp: self.lsp_enabled(),
             debug: self.debug_enabled(),
             plugins: self.plugins_enabled(),
+            terminal_only: self.terminal_only,
         }
     }
 

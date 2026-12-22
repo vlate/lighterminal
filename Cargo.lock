@@ -3401,6 +3401,7 @@ dependencies = [
  "winc-pty",
  "winc-search",
  "winc-syntax",
+ "winc-terminal",
  "winc-theme",
  "winc-typeset",
  "winc-version",
@@ -3587,6 +3588,10 @@ dependencies = [
  "ropey",
  "winc-core",
 ]
+
+[[package]]
+name = "winc-terminal"
+version = "0.0.0"
 
 [[package]]
 name = "winc-theme"

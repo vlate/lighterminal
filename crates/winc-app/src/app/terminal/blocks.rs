@@ -289,8 +289,8 @@ impl App {
             }
             None => {
                 tab.jump = None;
-                tab.scroll = 0;
-                tab.scroll_frac = 0.0;
+                tab.viewport_state.scroll = 0;
+                tab.viewport_state.scroll_frac = 0.0;
             }
         }
         self.fetch_terminal_history();
@@ -309,7 +309,7 @@ impl App {
         let foldable = |b: &Block| has_foldable_output(b) || folded.contains(&b.id);
         let target = if let Some(id) = tab.jump {
             Some(id)
-        } else if tab.scroll > 0 {
+        } else if tab.viewport_state.scroll > 0 {
             tab.block_at(tab.top()).map(|i| tab.blocks[i].id)
         } else {
             tab.blocks

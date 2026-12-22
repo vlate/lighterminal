@@ -183,6 +183,9 @@ impl Winc {
             return Some(key);
         };
         let from = editor.or_else(|| self.active_key());
+        let terminal_only = from
+            .and_then(|key| self.by_key(key).map(|app| app.terminal_only))
+            .unwrap_or(false);
         let (config, fonts, parent_bounds) = from
             .and_then(|key| {
                 let slot = self.windows.iter().find(|s| s.key == key)?;
@@ -211,6 +214,7 @@ impl Winc {
             template.themes,
         );
         app.window.settings_only = true;
+        app.terminal_only = terminal_only;
         app.opening.parent_bounds = parent_bounds;
         app.set_lsp_settings_context(context);
         app.store.config_path = template.config_path;

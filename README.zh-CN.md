@@ -131,7 +131,8 @@ macOS 上的应用由系统启动，不继承 shell 的环境变量；需要保�
 ```bash
 cargo run --release                 # 构建并运行
 cargo run --release -- <路径>        # 打开文件或目录
-cargo run -p lighterminal --release # 构建并运行独立 Terminal 应用
+cargo build --release -p lighterminal -p winc-pty # 构建应用和 Terminal 辅助进程
+cargo run -p lighterminal --release # 运行独立 Terminal 应用
 ```
 
 `lighterminal` 是实验性的本机终端入口，不打开编辑器或远程目标；目前仍复用 `winc-app`，从构建依赖中

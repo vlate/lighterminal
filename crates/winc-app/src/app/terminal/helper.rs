@@ -671,7 +671,7 @@ impl App {
                     });
                 }
                 let mut tab = TermTab::new(id, size);
-                tab.slack = slack;
+                tab.viewport_state.slack = slack;
                 tab.name = names.get(i).cloned().unwrap_or_default();
                 tab.shell = chosen;
                 tab.typed = typed;
@@ -755,7 +755,7 @@ impl App {
                     record: None,
                 });
                 let mut tab = TermTab::new(id, size);
-                tab.slack = slack;
+                tab.viewport_state.slack = slack;
                 tab.name = start.label;
                 tab.run = Some(start.entry);
                 t.place_tab(group, tab, None);

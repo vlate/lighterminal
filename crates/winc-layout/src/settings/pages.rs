@@ -66,6 +66,8 @@ pub struct Modules {
     pub lsp: bool,
     /// 插件模块是否开启。
     pub plugins: bool,
+    /// 是否处于只显示终端和外观设置的独立应用模式。
+    pub terminal_only: bool,
     /// 调试模块是否开启。
     pub debug: bool,
 }
@@ -94,6 +96,7 @@ impl SettingsPage {
     /// 返回分类栏列出的分类，顺序同 [`Self::ALL`]；模块关闭时不列出它的那一页。
     pub fn listed(modules: Modules) -> impl Iterator<Item = SettingsPage> {
         Self::ALL.into_iter().filter(move |&page| match page {
+            _ if modules.terminal_only => page == SettingsPage::Terminal && modules.terminal,
             SettingsPage::Git => modules.git,
             SettingsPage::Terminal => modules.terminal,
             SettingsPage::Remote => modules.remote,
@@ -913,4 +916,41 @@ pub fn search_sections(query: &str, listed: &Listed, modules: Modules) -> Vec<Se
         }
     });
     found.filter(|s| !s.items.is_empty()).collect()
+}
+
+#[cfg(test)]
+mod terminal_only_tests {
+    use super::*;
+
+    #[test]
+    fn normal_app_keeps_all_settings_pages() {
+        let listed: Vec<_> = SettingsPage::listed(Modules {
+            git: true,
+            terminal: true,
+            remote: true,
+            lsp: true,
+            debug: true,
+            plugins: true,
+            terminal_only: false,
+        })
+        .collect();
+
+        assert_eq!(listed, SettingsPage::ALL);
+    }
+
+    #[test]
+    fn terminal_only_lists_only_terminal_app_pages() {
+        let listed: Vec<_> = SettingsPage::listed(Modules {
+            git: true,
+            terminal: true,
+            remote: true,
+            lsp: true,
+            debug: true,
+            plugins: true,
+            terminal_only: true,
+        })
+        .collect();
+
+        assert_eq!(listed, [SettingsPage::Terminal]);
+    }
 }

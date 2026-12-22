@@ -9,8 +9,9 @@
 独立应用启动后则直接在主工作区显示 Terminal。独立应用不提供与 Terminal 无关的
 编辑器、文件树、全局搜索、Git、LSP、预览等功能。
 
-独立应用暂定名称为 `lighterminal`。本计划仅处理代码与发布拆分；图标、可执行文件名、
-安装包标识和独立应用的配置迁移策略仍应在实施前通过 issue 确认。
+独立应用使用 `lighterminal` crate 和可执行文件名，并以独立应用标识保存配置与状态。
+Windows 便携包暂时复用 Winc 图标；安装包标识、签名/更新通道及配置迁移策略仍待通过
+issue 确认。
 
 独立应用的产品范围不包含 SSH 和 WSL；远程 Terminal 能力继续只保留在原应用中。
 独立应用只实现本机 Terminal、现有窗口和主题交互，以及与本机 PTY 辅助进程相关的
@@ -37,8 +38,62 @@
   中有持久化模型；终端启动目录和辅助进程还会经过 `winc-backend`。原应用的远程主机、
   SSH 和 WSL 能力继续经过 `winc-server` 和 `winc-watch`；独立应用不接入这些能力，
   因而不应为了兼容远程功能而引入相应模块。
-- 本次仓库 issue/PR 搜索未发现 Terminal 独立应用的现有讨论。按照贡献约定，正式开始
-  大型重构前应先开 issue 讨论范围和产品决策。
+- Terminal 独立应用由 issue [#2](https://github.com/vlate/lighterminal/issues/2) 跟踪；
+  产品身份、安装包和数据迁移等尚未确认的决策仍需在该 issue 中讨论。
+
+## 当前进展
+
+截至 2026-12-22，已完成一个可运行的 Terminal-only 实验入口及其运行时隔离。此阶段没有
+拆分 Terminal UI，也没有缩小 `lighterminal` 的 Cargo 构建依赖。
+
+### 已完成
+
+- 新增 `crates/lighterminal` 入口，调用 `winc_app::run_terminal()`；拒绝从命令行打开文件、
+  目录或远程目标，并使用独立的 `lighterminal` 配置和状态目录。
+- 保存、恢复无工作区时的本机 Terminal 会话；Terminal-only 状态丢弃编辑器和远程现场。
+- Terminal-only 模式强制以 Terminal 为启动页并安排首次空闲时打开终端，不依赖普通应用的
+  `editor.startupView` 配置。
+- 启动模式改为常量泛型，为 release LTO 提供分支裁剪机会；目前尚未实现有效的模块级二进制裁剪。
+- 已建立 `winc-terminal` 共享 crate，并按 `layout`、`selection`、`viewport` 拆分纯终端逻辑。
+  网格位置、选区计算、折叠行映射和滚动视口状态均已移入共享层；`TermTab` 使用共享的
+  `ViewportState` 与 `DisplayLayout`，负责提供命令块和历史范围等应用数据，根模块重导出保留
+  原调用入口。现阶段仍是增量边界抽取，Terminal-only 构建尚未移除 `winc-app` 依赖。
+- 增加明确的 Terminal-only 应用模式。快捷键、命令面板、编辑器菜单、文件/目录选择器、
+  最近项目、外部打开事件和拖放入口均阻止启动编辑器功能；拖到 Terminal 上的路径仍可输入。
+- 收敛 Terminal-only 设置分类，仅显示终端设置页；独立设置窗口继承 Terminal-only 标识，
+  其他设置页及快捷键编辑入口不可进入。
+- Windows GNU 构建会将复用的 Winc 图标资源嵌入可执行文件。用户验证最新便携包后确认窗口可打开，
+  但包内缺少 `winc-pty.exe`，因此终端无法启动；按用户要求暂不重新打包。
+- Terminal-only 便携包必须在主程序旁包含 `winc-pty.exe`；单独构建或打包 `lighterminal.exe`
+  会导致终端无法启动。后续构建命令需同时指定 `-p lighterminal -p winc-pty`。
+- README 中补充了实验性入口与当前复用 `winc-app` 的说明。
+- 已通过以下本机验证：`cargo fmt --all --check`、
+  `cargo test --locked -p winc-layout terminal_only_tests`（2 项）、
+  `cargo test --locked -p winc-app terminal_only --lib`（9 项）、
+  `cargo clippy --locked -p winc-terminal -p winc-layout -p winc-app --all-targets -- -D warnings`。
+- 本次共享布局、选区与视口状态验证通过：`cargo test -p winc-terminal`（6 项）、
+  `cargo test -p winc-app app::terminal::tab::tests`（3 项）、
+  `cargo test -p winc-app --lib terminal`（79 项）、
+  `cargo fmt --all --check`、`cargo clippy --locked -p winc-terminal -p winc-app --all-targets -- -D warnings`。
+- 全量 `winc-app` 单元测试 574 项通过、2 项既有 Git 测试失败；`cargo xtask test` 通过依赖分层检查后，
+  被 `app/remote.rs` 和 `winc.rs` 超过 1500 行的现有规模限制阻断。
+
+### 尚未完成
+
+- [`crates/lighterminal/Cargo.toml`](../crates/lighterminal/Cargo.toml) 仍直接依赖
+  `winc-app`；依赖树包含 `winc-editor`、`winc-preview`、LSP、Git 等模块。运行时禁用入口
+  不等于从构建图或二进制中移除代码。
+- 本次 Windows GNU release EXE 为 27,106,304 字节；比此前构建的 27,097,600 字节增加
+  8,704 字节，因此尚未达到减小二进制的目标。有效缩减仍需建立共享 Terminal 边界并从
+  Terminal-only 构建图中排除非终端模块。
+- 便携包尚未验证 helper 部署；当前 ZIP 仅含主程序，故无法启动终端。构建检查及下一次打包
+  必须同时包含同目标的 `winc-pty.exe`。
+- Terminal UI、输入、标签、分栏和会话逻辑仍由 `winc-app::App` 承载；`winc-terminal` 当前承载
+  布局、选区与视口模型及相应纯计算，还没有共享 UI 或最小 Terminal 窗口宿主。
+- 目前只验证了 Linux 主机上的 Windows x64 GNU 交叉构建；macOS、Windows 真机、其他
+  Windows 架构、正式安装包、CI 发布流程和配置迁移均未完成。
+后续优先完成“建立可复用的 Terminal 边界”，先让原 Winc 应用使用共享层，再让
+`lighterminal` 接入；在此之前不应声称编辑器依赖已从独立应用中裁掉。
 
 ## 建议实施步骤
 
@@ -73,26 +128,22 @@
 3. 先由原应用改用共享边界并通过现有 Terminal 测试，再由新应用接入。若发现某功能依赖
    编辑器或插件框架，应明确放在原应用适配层，不要在独立应用里复制一套伪实现。
 
-### 4. 增加 Terminal-only 应用
+### 4. 增加 Terminal-only 应用（部分完成）
 
-1. 新增独立的应用入口和最小窗口壳，复用现有 CPUI/winit、主题、字体、国际化和共享
-   Terminal UI；独立应用启动默认在中央工作区创建或恢复 Terminal，不创建虚假的编辑器
-   文档来占位。
-2. 新应用只连接选定的本机 Terminal 所需 crate。编辑器、文件树、搜索、Git、LSP、
-   预览、格式化等入口、事件处理和依赖不应进入该应用的构建图；保留原 `winc` 应用现有
-   功能和依赖，不为缩小新应用而破坏原应用。
-3. 独立应用复用终端的配置格式时，为其使用独立应用标识和明确的数据目录；不要在未经
-   用户决定前共享会话文件或覆盖原应用状态。终端-only 启动行为应为默认行为，而非要求
-   用户先进入设置切换页面。
+1. 已新增独立入口并设置隔离的配置/状态目录；当前仍调用完整的 `winc-app`，尚未实现
+   最小窗口宿主或独立共享 Terminal UI。
+2. **未完成。** 新应用仍会编译编辑器、Git、LSP、预览等依赖。需先完成共享边界，再将
+   `lighterminal` 改为只连接本机 Terminal 所需 crate。
+3. 已设置独立应用标识和终端-only 默认启动；配置迁移策略尚未确认，不共享或覆盖 Winc
+   的现场数据。
 
-### 5. 更新构建、发布和文档
+### 5. 更新构建、发布和文档（部分完成）
 
-1. 更新 workspace 入口、开发运行命令和 CI，使原应用和 Terminal-only 应用可分别构建、
-   测试和打包。
-2. 为新产品设置独立的可执行文件名、应用元数据、图标、签名/更新通道及 macOS、Linux、
-   Windows 安装包标识；检查 Windows PTY helper 的部署路径和 Linux/macOS 脚本资源路径。
-3. 更新用户文档，说明两应用的差异、配置位置、本机和远程 Terminal 的范围以及数据迁移方式；保留
-   原应用 Terminal 启动页的设置说明。
+1. 已增加 workspace crate 和本地运行命令，并手动交叉构建 Windows x64 便携 ZIP；
+   CI、正式打包和两应用独立测试流程未完成。
+2. 已设置可执行文件名，并在 Windows GNU 可执行文件中嵌入图标；应用元数据、独立安装包、
+   签名/更新通道及 macOS/Linux 打包路径仍待实施。
+3. README 已说明实验状态；两应用功能差异、数据迁移和完整用户文档仍待补齐。
 
 ## 验收标准
 

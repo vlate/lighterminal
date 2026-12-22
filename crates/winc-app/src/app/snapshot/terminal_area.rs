@@ -27,6 +27,18 @@ fn terminal_app(name: &str) -> (App, PathBuf, DocumentId) {
 }
 
 #[test]
+fn terminal_only_startup_ignores_the_configured_start_page() {
+    let mut app = blank_app(false);
+    app.terminal_only = true;
+    app.config.startup_view = Some(winc_config::StartupView::StartPage);
+    app.config.terminal_enabled = Some(true);
+
+    app.show_startup_view();
+
+    assert!(app.opening.terminal);
+}
+
+#[test]
 fn terminal_editor_alt_drag_moves_a_single_live_session_instead_of_duplicating_it() {
     let (mut app, dir, file) = terminal_app("terminal-editor-alt");
     app.move_terminal_to_editor();

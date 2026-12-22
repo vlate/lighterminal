@@ -28,8 +28,8 @@ impl App {
         }
         if let Some(tab) = self.terminal.tabs.get_mut(self.terminal.active) {
             tab.typed = true;
-            tab.scroll = 0;
-            tab.scroll_frac = 0.0;
+            tab.viewport_state.scroll = 0;
+            tab.viewport_state.scroll_frac = 0.0;
             tab.jump = None;
         }
         self.request_redraw();
@@ -194,8 +194,8 @@ impl App {
         let Some(tab) = self.terminal.tab_mut() else {
             return;
         };
-        tab.scroll = tab.scroll.saturating_add_signed(lines);
-        tab.scroll_frac = 0.0;
+        tab.viewport_state.scroll = tab.viewport_state.scroll.saturating_add_signed(lines);
+        tab.viewport_state.scroll_frac = 0.0;
         tab.clamp_scroll();
         self.fetch_terminal_history();
         self.request_redraw();

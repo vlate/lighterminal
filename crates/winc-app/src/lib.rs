@@ -70,16 +70,16 @@ use winc::{Envelope, Winc};
 ///
 /// 无需窗口的情形（输出用法或版本、把目标交给已在运行的 winc、参数有误）直接返回或退出进程。
 pub fn run() {
-    run_with_mode(false);
+    run_with_mode::<false>();
 }
 
 /// 运行仅接受本机终端启动的独立应用；配置和状态与编辑器应用隔离。
 pub fn run_terminal() {
     winc_config::set_application_name("lighterminal");
-    run_with_mode(true);
+    run_with_mode::<true>();
 }
 
-fn run_with_mode(terminal_only: bool) {
+fn run_with_mode<const TERMINAL_ONLY: bool>() {
     // 作为 `git`、`ssh` 的 askpass 程序启动时不创建窗口。
     if let Some(code) = askpass::helper() {
         std::process::exit(code);
@@ -92,7 +92,7 @@ fn run_with_mode(terminal_only: bool) {
     let tokens = instance::LaunchTokens::take();
     shell_command::enter_real_path();
     crash::install();
-    if !terminal_only {
+    if !TERMINAL_ONLY {
         // 本线程是界面线程：不等待远端主机的应答，访问远端文件的操作都在后台线程上进行。
         winc_backend::remote::forbid_blocking();
         // 连接断开时各项操作失败的原因原样出现在提示里：用界面语言说明。
@@ -115,7 +115,7 @@ fn run_with_mode(terminal_only: bool) {
     // 环境变量选择语言。
     winc_i18n::set_locale(winc_i18n::Locale::terminal());
     // `winc plugin` 子命令同样不需要窗口，结果输出后以子命令的退出码结束进程。
-    if !terminal_only && let Some(command) = cli::plugin::parse(std::env::args_os().skip(1)) {
+    if !TERMINAL_ONLY && let Some(command) = cli::plugin::parse(std::env::args_os().skip(1)) {
         let code = match command {
             Ok(command) => {
                 let (mut out, mut err) = (std::io::stdout().lock(), std::io::stderr().lock());
@@ -143,7 +143,7 @@ fn run_with_mode(terminal_only: bool) {
             std::process::exit(2);
         }
     };
-    if terminal_only && !terminal_only_arguments_supported(&args) {
+    if TERMINAL_ONLY && !terminal_only_arguments_supported(&args) {
         eprintln!(
             "lighterminal: file, project, remote, diff, merge and editor CLI arguments are not supported"
         );
@@ -159,7 +159,7 @@ fn run_with_mode(terminal_only: bool) {
     }
 
     // 配置中某个服务器的一项写了无法识别的键时，按内置服务器的设置节提示应写入的位置。
-    if !terminal_only {
+    if !TERMINAL_ONLY {
         winc_config::set_settings_sections(winc_lsp::settings_section);
     }
     winc_layout::set_shell_types_available(shell_integration::types_available);
@@ -173,7 +173,7 @@ fn run_with_mode(terminal_only: bool) {
         .map(Config::load_with_source)
         .unwrap_or_default();
     let mut config = config;
-    if terminal_only {
+    if TERMINAL_ONLY {
         config.terminal_enabled = Some(true);
         config.startup_view = Some(winc_config::StartupView::Terminal);
         config.restore_folder = Some(true);
@@ -202,7 +202,7 @@ fn run_with_mode(terminal_only: bool) {
         winc_keymap::locate_shortcuts(path, &source, &mut problems, shortcuts);
     }
     drop(source);
-    if !terminal_only {
+    if !TERMINAL_ONLY {
         app::install_extension_languages(&config);
         app::remote::hosts::install(&config);
     }
@@ -216,7 +216,7 @@ fn run_with_mode(terminal_only: bool) {
 
     // 在创建窗口之前读入文件，使第一帧即可显示内容。
     let mut editor = Editor::default();
-    if !terminal_only {
+    if !TERMINAL_ONLY {
         editor.tab_width = config.tab_width.unwrap_or(editor.tab_width);
         editor.set_indent_defaults(config.insert_spaces, config.tab_width);
     }
@@ -228,11 +228,11 @@ fn run_with_mode(terminal_only: bool) {
         .as_deref()
         .map(State::load_from)
         .unwrap_or_default();
-    if terminal_only {
+    if TERMINAL_ONLY {
         state = terminal_only_state(state);
     }
     // 记下的显示方式要在打开任何文件之前设好。
-    if !terminal_only {
+    if !TERMINAL_ONLY {
         editor.preview_defaults = app::preview::images::preview_defaults(&state);
     }
 
@@ -262,7 +262,7 @@ fn run_with_mode(terminal_only: bool) {
             && !args.targets.is_empty()
             && !(args.targets.iter()).any(|t| winc_backend::fs::is_dir(&t.path))
     });
-    let shares = !terminal_only
+    let shares = !TERMINAL_ONLY
         && (!args.one_off() || owner.is_some())
         && !args.new_instance
         && !bench.silent();
@@ -340,7 +340,7 @@ fn run_with_mode(terminal_only: bool) {
         .flatten();
     let restore =
         (args.targets.is_empty() || home.is_some()) && !args.one_off() && standalone.is_none();
-    let last = if terminal_only {
+    let last = if TERMINAL_ONLY {
         None
     } else {
         home.as_deref().or(state.last.as_deref())
@@ -371,7 +371,7 @@ fn run_with_mode(terminal_only: bool) {
     };
     let silent = bench.silent();
     // 上次退出时其他窗口开着的目录：没有命令行目标时与恢复上次的现场一样全部打开，各占一个窗口。
-    let others = if !terminal_only && args.targets.is_empty() && !args.one_off() {
+    let others = if !TERMINAL_ONLY && args.targets.is_empty() && !args.one_off() {
         state.others.clone()
     } else {
         Vec::new()
@@ -478,16 +478,17 @@ fn run_with_mode(terminal_only: bool) {
         }
     };
     let mut app = App::new(editor, proxy, bench, config, fonts, themes);
-    app.terminal_only = terminal_only;
+    app.terminal_only = TERMINAL_ONLY;
+    app.opening.terminal = TERMINAL_ONLY;
     // 第一个窗口出示启动本进程时给出的激活令牌，合成器随之结束启动通知。
     app.set_activation(tokens.for_window(is_wayland(&event_loop)));
-    if !terminal_only {
+    if !TERMINAL_ONLY {
         app.watch_git_output();
         winc_editor::proxy::configure(&app.config);
     }
     app.store.config_path = config_path;
     app.config_notice(&problems);
-    if !terminal_only {
+    if !TERMINAL_ONLY {
         app.git
             .commit
             .set_flat(!app.config.git_commit_tree.unwrap_or(state.commit_tree));
@@ -506,7 +507,7 @@ fn run_with_mode(terminal_only: bool) {
     }
     app.restore_text_places();
     app.restore_panel_width();
-    if !terminal_only {
+    if !TERMINAL_ONLY {
         app.load_at_launch(opened.jumps);
     }
     if !args.targets.is_empty() {
@@ -529,7 +530,7 @@ fn run_with_mode(terminal_only: bool) {
             app.open_folder_now(file);
         }
         // 测量时没有状态文件：不记录版本，开始页也不显示「首次设置」。
-        if !terminal_only && app.store.state_path.is_some() {
+        if !TERMINAL_ONLY && app.store.state_path.is_some() {
             app.note_version();
         }
         // 从命令行打开的目录和文件同样记入「最近打开」。
@@ -540,7 +541,7 @@ fn run_with_mode(terminal_only: bool) {
         }
         // 远端的目录启动时没有连接，无法像本机目录那样直接打开，在后台连接：命令行上的
         // `ssh://` 参数，或者上次开着的远端目录。
-        if terminal_only {
+        if TERMINAL_ONLY {
             app.show_startup_view();
         } else {
             match cli::remote_open(&args.targets) {
@@ -562,7 +563,7 @@ fn run_with_mode(terminal_only: bool) {
     winc.restore_windows(&others);
     // 指定了 `--new-instance` 的进程不接收之后启动的 winc 交来的目录和文件，这些仍交给原来
     // 运行着的 winc。
-    winc.listen_for_launches(!terminal_only && !args.new_instance, app_lock);
+    winc.listen_for_launches(!TERMINAL_ONLY && !args.new_instance, app_lock);
     let run_error = event_loop.run_app(&mut winc).err();
     let failed = run_error.is_some() || winc.fails_on_exit();
     if let Some(e) = run_error {
@@ -575,10 +576,10 @@ fn run_with_mode(terminal_only: bool) {
     }
     // 更新程序启动新版本时不再重复启动。
     #[cfg(not(target_os = "macos"))]
-    let relaunched = !terminal_only && updates::after_exit();
+    let relaunched = !TERMINAL_ONLY && updates::after_exit();
     #[cfg(target_os = "macos")]
     let relaunched = false;
-    if !terminal_only && !relaunched {
+    if !TERMINAL_ONLY && !relaunched {
         relaunch::after_exit();
     }
     #[cfg(windows)]
