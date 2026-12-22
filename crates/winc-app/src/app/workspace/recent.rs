@@ -455,6 +455,9 @@ impl App {
 
     /// 打开最近的文件 `file`：`new_window` 时在新窗口打开；已不存在时从最近列表中移除并提示。
     pub(in crate::app) fn open_recent_file(&mut self, file: &Path, new_window: bool) {
+        if self.terminal_only {
+            return;
+        }
         if !self.may_exist(file) {
             let gone = file.to_path_buf();
             self.remove_recent(gone, false);

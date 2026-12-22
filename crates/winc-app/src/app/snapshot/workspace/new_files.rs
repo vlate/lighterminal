@@ -21,6 +21,28 @@ fn target(path: &Path) -> crate::cli::Target {
     crate::cli::Target::path(path.to_path_buf())
 }
 
+#[test]
+fn terminal_only_does_not_open_files_or_directories() {
+    let dir = sample_folder("terminal-only-open");
+    let file = dir.join("main.rs");
+    std::fs::write(&file, "fn main() {}").unwrap();
+
+    let mut app = App::for_test(
+        winc_editor::Editor::default(),
+        winc_config::Config::default(),
+    );
+    app.terminal_only = true;
+    app.open_path(&file);
+    app.open_files(&[target(&file)]);
+    app.open_first_folder(&dir);
+    app.open_folder_now(&dir);
+    app.new_file();
+
+    assert!(app.editor.documents.is_empty());
+    assert!(app.editor.root().is_none());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// 交给正在运行的窗口打开的不存在的文件：新文件，状态栏说明保存后才写入磁盘；没改过时不记入
 /// 现场，关闭不询问；保存时连同不存在的目录一起建出。
 #[test]

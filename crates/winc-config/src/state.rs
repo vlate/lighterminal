@@ -1254,6 +1254,7 @@ pub fn terminal_outputs_dir(state: &Path) -> Option<PathBuf> {
 /// 返回用户目录中存放状态文件的目录，不考虑便携版；无法确定用户目录时返回 `None`。
 pub(crate) fn user_state_dir() -> Option<PathBuf> {
     let home = || std::env::var_os("HOME").map(PathBuf::from);
+    let name = crate::files::application_name();
 
     if cfg!(target_os = "macos") {
         crate::files::user_config_dir()
@@ -1261,11 +1262,11 @@ pub(crate) fn user_state_dir() -> Option<PathBuf> {
         std::env::var_os("LOCALAPPDATA")
             .map(PathBuf::from)
             .or_else(home)
-            .map(|dir| dir.join("winc"))
+            .map(|dir| dir.join(name))
     } else {
         crate::files::xdg_dir("XDG_STATE_HOME")
             .or_else(|| home().map(|home| home.join(".local").join("state")))
-            .map(|dir| dir.join("winc"))
+            .map(|dir| dir.join(name))
     }
 }
 

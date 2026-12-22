@@ -962,6 +962,7 @@ pub struct App {
     pub(crate) remote_projects: workspace::exclude::RemoteProjects,
     /// 当前生效的配置。
     pub config: Config,
+    pub(crate) terminal_only: bool,
     /// 本窗口的插件状态，模块关闭时为空。
     pub(crate) plugins: Option<Box<plugins::Plugins>>,
     /// 插件命令运行记录与机密缓存。

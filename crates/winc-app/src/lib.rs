@@ -58,7 +58,7 @@ static ALLOC: large_alloc::LargeAlloc = large_alloc::LargeAlloc;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use winc_config::{Config, Session, State};
+use winc_config::{Config, Session, State, TerminalGroup, TerminalSession};
 use winc_editor::Editor;
 use winit::event_loop::EventLoop;
 
@@ -70,6 +70,16 @@ use winc::{Envelope, Winc};
 ///
 /// 无需窗口的情形（输出用法或版本、把目标交给已在运行的 winc、参数有误）直接返回或退出进程。
 pub fn run() {
+    run_with_mode(false);
+}
+
+/// 运行仅接受本机终端启动的独立应用；配置和状态与编辑器应用隔离。
+pub fn run_terminal() {
+    winc_config::set_application_name("lighterminal");
+    run_with_mode(true);
+}
+
+fn run_with_mode(terminal_only: bool) {
     // 作为 `git`、`ssh` 的 askpass 程序启动时不创建窗口。
     if let Some(code) = askpass::helper() {
         std::process::exit(code);
@@ -82,18 +92,20 @@ pub fn run() {
     let tokens = instance::LaunchTokens::take();
     shell_command::enter_real_path();
     crash::install();
-    // 本线程是界面线程：不等待远端主机的应答，访问远端文件的操作都在后台线程上进行。
-    winc_backend::remote::forbid_blocking();
-    // 连接断开时各项操作失败的原因原样出现在提示里：用界面语言说明。
-    winc_backend::remote::describe_unavailable(|what| {
-        use winc_backend::remote::Unavailable;
-        match what {
-            Unavailable::Lost => winc_i18n::t!("workspace-remote-error-lost").to_owned(),
-            Unavailable::NotConnected => {
-                winc_i18n::t!("workspace-remote-error-not-connected").to_owned()
+    if !terminal_only {
+        // 本线程是界面线程：不等待远端主机的应答，访问远端文件的操作都在后台线程上进行。
+        winc_backend::remote::forbid_blocking();
+        // 连接断开时各项操作失败的原因原样出现在提示里：用界面语言说明。
+        winc_backend::remote::describe_unavailable(|what| {
+            use winc_backend::remote::Unavailable;
+            match what {
+                Unavailable::Lost => winc_i18n::t!("workspace-remote-error-lost").to_owned(),
+                Unavailable::NotConnected => {
+                    winc_i18n::t!("workspace-remote-error-not-connected").to_owned()
+                }
             }
-        }
-    });
+        });
+    }
     #[cfg(windows)]
     {
         windows::set_app_user_model_id();
@@ -103,7 +115,7 @@ pub fn run() {
     // 环境变量选择语言。
     winc_i18n::set_locale(winc_i18n::Locale::terminal());
     // `winc plugin` 子命令同样不需要窗口，结果输出后以子命令的退出码结束进程。
-    if let Some(command) = cli::plugin::parse(std::env::args_os().skip(1)) {
+    if !terminal_only && let Some(command) = cli::plugin::parse(std::env::args_os().skip(1)) {
         let code = match command {
             Ok(command) => {
                 let (mut out, mut err) = (std::io::stdout().lock(), std::io::stderr().lock());
@@ -131,6 +143,12 @@ pub fn run() {
             std::process::exit(2);
         }
     };
+    if terminal_only && !terminal_only_arguments_supported(&args) {
+        eprintln!(
+            "lighterminal: file, project, remote, diff, merge and editor CLI arguments are not supported"
+        );
+        std::process::exit(2);
+    }
 
     let bench = Bench::from_env();
     bench.on_start();
@@ -141,7 +159,9 @@ pub fn run() {
     }
 
     // 配置中某个服务器的一项写了无法识别的键时，按内置服务器的设置节提示应写入的位置。
-    winc_config::set_settings_sections(winc_lsp::settings_section);
+    if !terminal_only {
+        winc_config::set_settings_sections(winc_lsp::settings_section);
+    }
     winc_layout::set_shell_types_available(shell_integration::types_available);
 
     // 首次读取使用系统语言，确定界面语言后按需重新生成提示。
@@ -152,6 +172,18 @@ pub fn run() {
         .as_deref()
         .map(Config::load_with_source)
         .unwrap_or_default();
+    let mut config = config;
+    if terminal_only {
+        config.terminal_enabled = Some(true);
+        config.startup_view = Some(winc_config::StartupView::Terminal);
+        config.restore_folder = Some(true);
+        config.remote_enabled = Some(false);
+        config.git_enabled = Some(false);
+        config.lsp_enabled = Some(false);
+        config.debug_enabled = Some(false);
+        config.plugins_enabled = Some(false);
+        config.preview_images_on_hover = Some(false);
+    }
     // 在初始化 NSApplication 之前把界面语言同步到 AppleLanguages，使系统面板、菜单与 Sparkle 一致；
     // 须在确定界面语言之前，跟随系统时系统语言不再含上次写入的值。
     #[cfg(target_os = "macos")]
@@ -170,8 +202,10 @@ pub fn run() {
         winc_keymap::locate_shortcuts(path, &source, &mut problems, shortcuts);
     }
     drop(source);
-    app::install_extension_languages(&config);
-    app::remote::hosts::install(&config);
+    if !terminal_only {
+        app::install_extension_languages(&config);
+        app::remote::hosts::install(&config);
+    }
     for problem in &problems {
         eprintln!("winc: {problem}");
     }
@@ -182,18 +216,25 @@ pub fn run() {
 
     // 在创建窗口之前读入文件，使第一帧即可显示内容。
     let mut editor = Editor::default();
-    editor.tab_width = config.tab_width.unwrap_or(editor.tab_width);
-    editor.set_indent_defaults(config.insert_spaces, config.tab_width);
+    if !terminal_only {
+        editor.tab_width = config.tab_width.unwrap_or(editor.tab_width);
+        editor.set_indent_defaults(config.insert_spaces, config.tab_width);
+    }
 
     // 最近打开的目录和上次的现场。测量时不读也不写：测量对象只能是命令行给出的样本文件，
     // 且样本目录不能进入用户的最近列表。
     let state_path = (!bench.silent()).then(winc_config::state_path).flatten();
-    let state = state_path
+    let mut state = state_path
         .as_deref()
         .map(State::load_from)
         .unwrap_or_default();
+    if terminal_only {
+        state = terminal_only_state(state);
+    }
     // 记下的显示方式要在打开任何文件之前设好。
-    editor.preview_defaults = app::preview::images::preview_defaults(&state);
+    if !terminal_only {
+        editor.preview_defaults = app::preview::images::preview_defaults(&state);
+    }
 
     // 未保存内容的备份目录位于状态文件所在目录下；测量时不读也不写。
     let backup_root = state_path
@@ -221,7 +262,10 @@ pub fn run() {
             && !args.targets.is_empty()
             && !(args.targets.iter()).any(|t| winc_backend::fs::is_dir(&t.path))
     });
-    let shares = (!args.one_off() || owner.is_some()) && !args.new_instance && !bench.silent();
+    let shares = !terminal_only
+        && (!args.one_off() || owner.is_some())
+        && !args.new_instance
+        && !bench.silent();
     let handoff = shares.then(|| hand_over(&args, &tokens, owner.as_deref().map(Path::new)));
     if handoff == Some(instance::Handoff::Accepted) {
         std::process::exit(i32::from(failed));
@@ -296,7 +340,11 @@ pub fn run() {
         .flatten();
     let restore =
         (args.targets.is_empty() || home.is_some()) && !args.one_off() && standalone.is_none();
-    let last = home.as_deref().or(state.last.as_deref());
+    let last = if terminal_only {
+        None
+    } else {
+        home.as_deref().or(state.last.as_deref())
+    };
     let last_project = last
         .filter(|last| restore && app::workspace::project::is_project(last))
         .map(Path::to_path_buf);
@@ -323,7 +371,7 @@ pub fn run() {
     };
     let silent = bench.silent();
     // 上次退出时其他窗口开着的目录：没有命令行目标时与恢复上次的现场一样全部打开，各占一个窗口。
-    let others = if args.targets.is_empty() && !args.one_off() {
+    let others = if !terminal_only && args.targets.is_empty() && !args.one_off() {
         state.others.clone()
     } else {
         Vec::new()
@@ -430,17 +478,22 @@ pub fn run() {
         }
     };
     let mut app = App::new(editor, proxy, bench, config, fonts, themes);
+    app.terminal_only = terminal_only;
     // 第一个窗口出示启动本进程时给出的激活令牌，合成器随之结束启动通知。
     app.set_activation(tokens.for_window(is_wayland(&event_loop)));
-    app.watch_git_output();
-    winc_editor::proxy::configure(&app.config);
+    if !terminal_only {
+        app.watch_git_output();
+        winc_editor::proxy::configure(&app.config);
+    }
     app.store.config_path = config_path;
     app.config_notice(&problems);
-    app.git
-        .commit
-        .set_flat(!app.config.git_commit_tree.unwrap_or(state.commit_tree));
-    let sort = crate::app::CommitSort::from_key(&state.commit_sort);
-    app.git.commit.set_sort(sort);
+    if !terminal_only {
+        app.git
+            .commit
+            .set_flat(!app.config.git_commit_tree.unwrap_or(state.commit_tree));
+        let sort = crate::app::CommitSort::from_key(&state.commit_sort);
+        app.git.commit.set_sort(sort);
+    }
     app.editor.diff_unified = app.config.diff_inline == Some(true);
     (app.editor).set_align_columns(app.config.align_columns != Some(false));
     (app.editor).set_render_controls(app.render_control_characters());
@@ -453,7 +506,9 @@ pub fn run() {
     }
     app.restore_text_places();
     app.restore_panel_width();
-    app.load_at_launch(opened.jumps);
+    if !terminal_only {
+        app.load_at_launch(opened.jumps);
+    }
     if !args.targets.is_empty() {
         app.announce_new_file();
     }
@@ -474,7 +529,7 @@ pub fn run() {
             app.open_folder_now(file);
         }
         // 测量时没有状态文件：不记录版本，开始页也不显示「首次设置」。
-        if app.store.state_path.is_some() {
+        if !terminal_only && app.store.state_path.is_some() {
             app.note_version();
         }
         // 从命令行打开的目录和文件同样记入「最近打开」。
@@ -485,25 +540,29 @@ pub fn run() {
         }
         // 远端的目录启动时没有连接，无法像本机目录那样直接打开，在后台连接：命令行上的
         // `ssh://` 参数，或者上次开着的远端目录。
-        match cli::remote_open(&args.targets) {
-            Some(open) => app.open_remote(open),
-            None if args.targets.is_empty() => {
-                let reconnecting = !restored_standalone && app.restore_remote_folder();
-                if !reconnecting && args.diffs.is_empty() {
-                    app.show_startup_view();
+        if terminal_only {
+            app.show_startup_view();
+        } else {
+            match cli::remote_open(&args.targets) {
+                Some(open) => app.open_remote(open),
+                None if args.targets.is_empty() => {
+                    let reconnecting = !restored_standalone && app.restore_remote_folder();
+                    if !reconnecting && args.diffs.is_empty() {
+                        app.show_startup_view();
+                    }
                 }
+                None => {}
             }
-            None => {}
+            app.open_diffs(&args.diffs);
+            app.start_merges(&args.merges);
         }
-        app.open_diffs(&args.diffs);
-        app.start_merges(&args.merges);
     }
 
     winc.add(key, app);
     winc.restore_windows(&others);
     // 指定了 `--new-instance` 的进程不接收之后启动的 winc 交来的目录和文件，这些仍交给原来
     // 运行着的 winc。
-    winc.listen_for_launches(!args.new_instance, app_lock);
+    winc.listen_for_launches(!terminal_only && !args.new_instance, app_lock);
     let run_error = event_loop.run_app(&mut winc).err();
     let failed = run_error.is_some() || winc.fails_on_exit();
     if let Some(e) = run_error {
@@ -516,15 +575,170 @@ pub fn run() {
     }
     // 更新程序启动新版本时不再重复启动。
     #[cfg(not(target_os = "macos"))]
-    let relaunched = updates::after_exit();
+    let relaunched = !terminal_only && updates::after_exit();
     #[cfg(target_os = "macos")]
     let relaunched = false;
-    if !relaunched {
+    if !terminal_only && !relaunched {
         relaunch::after_exit();
     }
     #[cfg(windows)]
     if winc_preview::pdf::windows_pdf_used() {
         exit_after_cleanup(0);
+    }
+}
+
+fn terminal_only_arguments_supported(args: &cli::Args) -> bool {
+    args.targets.is_empty()
+        && !args.add
+        && args.diffs.is_empty()
+        && args.merges.is_empty()
+        && !args.wait
+        && !args.stdin
+}
+
+fn terminal_only_state(mut state: State) -> State {
+    state.last = None;
+    state.others.clear();
+    state.sessions.clear();
+    state.standalone = state.standalone.take().and_then(|saved| {
+        Some(Session {
+            terminal: Some(terminal_only_session(saved.terminal?)?),
+            window: saved.window,
+            ..Session::default()
+        })
+    });
+    state
+}
+
+fn terminal_only_session(mut session: TerminalSession) -> Option<TerminalSession> {
+    let retained: Vec<usize> = session
+        .tabs
+        .iter()
+        .enumerate()
+        .filter_map(|(index, path)| (!winc_backend::is_remote(path)).then_some(index))
+        .collect();
+    if retained.is_empty() {
+        return None;
+    }
+
+    let mut groups = Vec::new();
+    let mut group_start = 0_usize;
+    for group in session.groups {
+        let group_end = group_start
+            .saturating_add(group.tabs)
+            .min(session.tabs.len());
+        let tabs = retained
+            .iter()
+            .filter(|&&index| (group_start..group_end).contains(&index))
+            .count();
+        if tabs > 0 {
+            groups.push(TerminalGroup {
+                tabs,
+                share: group.share,
+                editor: group.editor,
+                other_dock: group.other_dock,
+            });
+        }
+        group_start = group_end;
+    }
+
+    let at = |values: Vec<String>| {
+        retained
+            .iter()
+            .map(|&index| values.get(index).cloned().unwrap_or_default())
+            .collect()
+    };
+    session.names = at(session.names);
+    session.shells = at(session.shells);
+    session.outputs = at(session.outputs);
+    session.active = retained
+        .iter()
+        .position(|&index| index == session.active)
+        .unwrap_or(0);
+    session.tabs = retained
+        .iter()
+        .map(|&index| session.tabs[index].clone())
+        .collect();
+    session.groups = groups;
+    Some(session)
+}
+
+#[cfg(test)]
+mod terminal_only_tests {
+    use super::*;
+
+    #[test]
+    fn terminal_only_accepts_no_editor_arguments() {
+        assert!(terminal_only_arguments_supported(&cli::Args::default()));
+        assert!(!terminal_only_arguments_supported(&cli::Args {
+            targets: vec![cli::Target::path("file.rs".into())],
+            ..Default::default()
+        }));
+        assert!(!terminal_only_arguments_supported(&cli::Args {
+            stdin: true,
+            ..Default::default()
+        }));
+    }
+
+    #[test]
+    fn terminal_only_state_keeps_local_terminals_but_discards_editor_and_remote_state() {
+        let remote = winc_backend::virtual_path(
+            &winc_backend::Target::new("terminal-only-test").unwrap(),
+            b"/srv",
+        );
+        let mut state = State::default();
+        state.last = Some(PathBuf::from("/workspace"));
+        state.others = vec![PathBuf::from("/other")];
+        state.sessions = vec![Session {
+            folder: PathBuf::from("/workspace"),
+            ..Session::default()
+        }];
+        state.standalone = Some(Session {
+            tabs: vec![winc_config::Tab::File(PathBuf::from("/tmp/editor.rs"))],
+            terminal: Some(TerminalSession {
+                tabs: vec![PathBuf::from("/tmp/local"), remote],
+                names: vec!["local".into(), "remote".into()],
+                shells: vec!["bash".into(), "ssh".into()],
+                outputs: vec!["local.out".into(), "remote.out".into()],
+                active: 1,
+                groups: vec![TerminalGroup {
+                    tabs: 2,
+                    share: 1.0,
+                    editor: Some(winc_config::TerminalEditor {
+                        pane: 0,
+                        tab: 0,
+                        active: true,
+                    }),
+                    other_dock: false,
+                }],
+                ..TerminalSession::default()
+            }),
+            ..Session::default()
+        });
+
+        state = terminal_only_state(state);
+
+        assert!(state.last.is_none());
+        assert!(state.others.is_empty());
+        assert!(state.sessions.is_empty());
+        let standalone = state.standalone.unwrap();
+        assert!(standalone.tabs.is_empty());
+        let terminal = standalone.terminal.unwrap();
+        assert_eq!(terminal.tabs, [PathBuf::from("/tmp/local")]);
+        assert_eq!(terminal.names, ["local"]);
+        assert_eq!(terminal.shells, ["bash"]);
+        assert_eq!(terminal.outputs, ["local.out"]);
+        assert_eq!(terminal.active, 0);
+        assert_eq!(terminal.groups.len(), 1);
+        assert_eq!(terminal.groups[0].tabs, 1);
+        assert_eq!(
+            terminal.groups[0].editor,
+            Some(winc_config::TerminalEditor {
+                pane: 0,
+                tab: 0,
+                active: true,
+            })
+        );
     }
 }
 

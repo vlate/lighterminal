@@ -9,6 +9,18 @@ mod plugins;
 impl App {
     /// 处理菜单中选中的命令 `command`：作用于弹出菜单时记录的目标。
     pub(in crate::app) fn run_menu_command(&mut self, command: MenuCommand) {
+        if self.terminal_only
+            && (command
+                .action()
+                .is_some_and(|action| !self.action_available(action))
+                || self
+                    .overlays
+                    .context_menu
+                    .as_ref()
+                    .is_some_and(|menu| terminal_only_editor_menu_target(&menu.target)))
+        {
+            return;
+        }
         // 「未提交的更改」中的逐行追溯作用于所有文件，同命令「Git：逐行追溯」。
         if command == MenuCommand::ToggleBlame && self.combined_active() {
             self.overlays.context_menu = None;
@@ -1207,5 +1219,48 @@ impl App {
             ws.select_paths(&selection);
         }
         self.set_focus(Focus::Tree);
+    }
+}
+
+fn terminal_only_editor_menu_target(target: &MenuTarget) -> bool {
+    matches!(
+        target,
+        MenuTarget::Tree(..)
+            | MenuTarget::Tab(..)
+            | MenuTarget::Editor(..)
+            | MenuTarget::Picture
+            | MenuTarget::Markdown(..)
+            | MenuTarget::MarkdownBlock(..)
+            | MenuTarget::Diff(..)
+            | MenuTarget::DiffGutter(..)
+            | MenuTarget::Project
+            | MenuTarget::Recent(..)
+            | MenuTarget::OutlineHeader
+            | MenuTarget::SearchResult(..)
+            | MenuTarget::SearchDock(..)
+            | MenuTarget::FileOutline
+            | MenuTarget::TabList
+            | MenuTarget::Folder
+            | MenuTarget::CodeLanguage(..)
+    )
+}
+
+#[cfg(test)]
+mod terminal_only_tests {
+    use super::*;
+
+    #[test]
+    fn terminal_only_blocks_editor_menus_but_keeps_terminal_menus() {
+        assert!(terminal_only_editor_menu_target(&MenuTarget::Tree(None)));
+        assert!(terminal_only_editor_menu_target(&MenuTarget::Recent(
+            std::path::PathBuf::new(),
+            false,
+        )));
+        assert!(!terminal_only_editor_menu_target(&MenuTarget::Terminal(
+            0, None
+        )));
+        assert!(!terminal_only_editor_menu_target(&MenuTarget::TerminalTab(
+            0
+        )));
     }
 }

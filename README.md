@@ -131,7 +131,12 @@ winc builds with Rust 1.99.1; `rust-toolchain.toml` selects the toolchain automa
 ```bash
 cargo run --release                 # build and run
 cargo run --release -- <path>       # open a file or folder
+cargo run -p lighterminal --release # build and run the standalone Terminal app
 ```
+
+`lighterminal` is an experimental local-terminal entry point. It does not open editor or remote
+targets and currently reuses `winc-app`; extracting the editor modules from its build graph is still
+in progress.
 
 For versioning, signing configuration and release workflows, see [Releasing winc](release/README.md).
 

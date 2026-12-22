@@ -311,6 +311,9 @@ impl App {
         opened: Option<winc_editor::Opened>,
         origin: Option<OpenOrigin>,
     ) {
+        if self.terminal_only {
+            return;
+        }
         if self.is_folder(path) {
             self.open_folder(path);
             return;
@@ -892,6 +895,9 @@ impl App {
 
     /// 新建未命名文档并切换到该文档。
     pub(in crate::app) fn new_file(&mut self) {
+        if self.terminal_only {
+            return;
+        }
         self.editor.new_untitled();
         // 新建的未命名文件使用设置的默认语言（`editor.defaultLanguage`）。
         if let Some(language) = self.default_language() {
@@ -907,6 +913,9 @@ impl App {
         text: String,
         language: Option<&'static winc_syntax::Language>,
     ) {
+        if self.terminal_only {
+            return;
+        }
         let id = self.editor.allocate_id();
         let mut doc = winc_editor::Document::empty(id);
         doc.replace_text_range(0..0, text, Selection::point(0));

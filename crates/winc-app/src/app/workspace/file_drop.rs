@@ -97,6 +97,16 @@ impl App {
         self.panels.dragged_in = None;
         self.end_file_hover();
         let (x, y) = self.drop_point();
+        if self.terminal_only {
+            if let DropZone::Terminal(group) = self.drop_zone(x, y) {
+                self.pointer.mouse = (x, y);
+                for path in &paths {
+                    self.drop_path_on_terminal(group, path);
+                }
+            }
+            self.request_redraw();
+            return;
+        }
         match self.dragged_in_zone(&paths, copy, x, y) {
             Some(DropZone::Tree(dir)) => self.drop_entries(paths, dir, copy),
             Some(DropZone::Terminal(group)) => {
@@ -178,6 +188,12 @@ impl App {
     ///
     /// 可以加为附加目录的目录先按设置询问或添加（见 [`App::drop_folder`]）。
     pub(in crate::app) fn drop_file_at(&mut self, path: &Path, x: f32, y: f32) {
+        if self.terminal_only {
+            if let DropZone::Terminal(group) = self.drop_zone(x, y) {
+                self.drop_path_on_terminal(group, path);
+            }
+            return;
+        }
         let into = match self.drop_zone(x, y) {
             DropZone::Tree(dir) => Some(dir),
             DropZone::Terminal(group) => {

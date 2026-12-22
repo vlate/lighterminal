@@ -1505,6 +1505,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "lighterminal"
+version = "0.0.0"
+dependencies = [
+ "winc-app",
+]
+
+[[package]]
 name = "limn-hl"
 version = "0.10.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
