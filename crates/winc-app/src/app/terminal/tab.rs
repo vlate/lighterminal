@@ -14,133 +14,16 @@ use winc_pty::protocol::{
 };
 use winc_pty::width::cells;
 
+use winc_terminal::{DisplayFold, DisplayLayout, PreviewState};
+pub(crate) use winc_terminal::{Point, Selection, Unit, ViewRow};
+
 /// 看回滚时在可见范围上下各多缓存几屏的历史行（屏）：向上滚动时先有一段已缓存的
 /// 行，不必每行都等辅助进程回答。
 const CACHE_SCREENS: usize = 2;
 
-/// 网格上的一个位置：绝对行号和第几格。
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default)]
-pub(crate) struct Point {
-    /// 绝对行号：辅助进程给这一行编的号，从会话开始算起。
-    pub line: u64,
-    /// 这一行里的第几格（显示格，从 0 起）。
-    pub col: usize,
-}
-
-/// 选区按什么单位扩大：单击拖动按字，双击按词，三击按行。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Unit {
-    /// 按字。
-    Char,
-    /// 按词（路径里的 `/`、`:` 也算词的一部分）。
-    Word,
-    /// 按整行。
-    Line,
-}
-
-/// 选区。
-///
-/// `anchor` 是按下的地方，`head` 跟着鼠标走；画和复制时按 [`Unit`] 扩到整词、整行。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct Selection {
-    /// 按下的位置。
-    pub anchor: Point,
-    /// 跟着鼠标走的那一端。
-    pub head: Point,
-    /// 扩大的单位。
-    pub unit: Unit,
-}
-
-/// 网格上的一行显示什么。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum ViewRow {
-    /// 这个绝对行号的那一行。
-    Line(u64),
-    /// 第几个块（[`TermTab::blocks`] 里的下标）折起来的输出，藏了几行。
-    Fold(usize, u64),
-}
-
-impl ViewRow {
-    /// 这一行对应的绝对行号；折起的一段取它的第一行。
-    pub fn line(self, tab: &TermTab) -> u64 {
-        match self {
-            ViewRow::Line(line) => line,
-            // 折起的那一段可能开头已经滚出了回滚缓冲：取还在的第一行。
-            ViewRow::Fold(block, _) => tab.blocks[block]
-                .output
-                .unwrap_or_default()
-                .max(tab.history.0),
-        }
-    }
-}
-
 /// 沿软换行向上、向下各查看的显示行数上限：1024 行在 80 列时约 8 万个字符，超过常见的单条
 /// 命令和路径；限制它避免在很长的单行输出上逐行回溯，选择范围每帧都会计算。
 const WRAP_ROWS: u64 = 1024;
-
-/// 一段折起来的行：`start..end`（绝对行号），属于第 `block` 个块。
-#[derive(Debug, Clone, Copy)]
-struct Fold {
-    /// 折起的第一行（绝对行号）。
-    start: u64,
-    /// 折起部分之后的第一行（绝对行号，不含在折起的范围里）。
-    end: u64,
-    /// 块在 [`TermTab::blocks`] 里的下标。
-    block: usize,
-}
-
-/// 显示行的排法：[`TermTab::layout`]。
-struct Layout {
-    /// 折起的各段，按位置排好。
-    folds: Vec<Fold>,
-    /// 回滚缓冲第一行的行号（第 0 个显示行）。
-    first: u64,
-    /// 一共有几个显示行。
-    len: u64,
-    /// 看最新输出时网格最后一行的下一个显示行：一般是 `len`，见 [`TermTab::preview_end`]。
-    end: u64,
-}
-
-impl Layout {
-    /// 网格第一行是第几个显示行。
-    fn top(&self, tab: &TermTab) -> u64 {
-        self.end
-            .saturating_sub(tab.grid_rows() as u64 + tab.scroll as u64)
-    }
-
-    fn display_of(&self, line: u64) -> u64 {
-        let line = line.max(self.first);
-        let mut d = line - self.first;
-        for fold in &self.folds {
-            if fold.start >= line {
-                break;
-            }
-            if line < fold.end {
-                d -= line - fold.start;
-                break;
-            }
-            d -= fold.end - fold.start - 1;
-        }
-        d
-    }
-
-    fn row_at(&self, d: u64) -> Option<ViewRow> {
-        if d >= self.len {
-            return None;
-        }
-        let mut line = self.first + d;
-        for fold in &self.folds {
-            if fold.start == line {
-                return Some(ViewRow::Fold(fold.block, fold.end - fold.start));
-            }
-            if fold.start > line {
-                break;
-            }
-            line += fold.end - fold.start - 1;
-        }
-        Some(ViewRow::Line(line))
-    }
-}
 
 /// 终端不能再用的原因。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -197,14 +80,8 @@ pub(crate) struct TermTab {
     pub history: (u64, u64),
     /// 最近一次清屏时回滚缓冲末尾的行号（帧里报的）：此前的行改尺寸时不拉回屏幕。
     pub cleared: u64,
-    /// 往上翻了几行；0 表示看着最新的输出。
-    pub scroll: usize,
-    /// 在 `scroll` 之外继续往上翻的不足一行的部分（行，`0.0..1.0`），滚轮和触控板按像素滚动时使用。
-    pub scroll_frac: f32,
-    /// 全屏程序要了鼠标、备用屏改发方向键时，攒下的不到一行的滚动量（行）。
-    pub scroll_rest: f32,
-    /// 面板放不下一整行的零头（行，`0.0..1.0`），见 [`TermTab::viewport`]。
-    pub slack: f32,
+    /// 终端视口的滚动位置和尺寸零头。
+    pub viewport_state: winc_terminal::ViewportState,
     /// 缓存的历史行，按行号。
     cache: BTreeMap<u64, Line>,
     /// 已经向辅助进程要了、还没回来的范围，避免每帧重复要。
@@ -354,10 +231,7 @@ impl TermTab {
             credit_due: false,
             history: (0, 0),
             cleared: 0,
-            scroll: 0,
-            scroll_frac: 0.0,
-            scroll_rest: 0.0,
-            slack: 0.0,
+            viewport_state: Default::default(),
             cache: BTreeMap::new(),
             requested: None,
             selection: None,
@@ -390,7 +264,7 @@ impl TermTab {
     pub fn apply(&mut self, frame: Frame) {
         let rows = usize::from(frame.rows);
         let same_screen = frame.modes.has(Modes::ALT_SCREEN) == self.modes.has(Modes::ALT_SCREEN);
-        let scrolled = self.scroll > 0 || self.scroll_frac > 0.0;
+        let scrolled = self.viewport_state.is_scrolled();
         let height_changing = self.rows.len() != rows || self.grid_rows() != self.rows.len();
         let anchor =
             (scrolled && same_screen && !frame.full && height_changing).then(|| self.top());
@@ -405,21 +279,21 @@ impl TermTab {
             // 行数，看着的内容大致不动；回滚缓冲被清空时回到底部。
             let old = self.history.1.saturating_sub(self.history.0).max(1);
             let new = frame.history.1.saturating_sub(frame.history.0);
-            self.scroll = if same_screen {
-                (self.scroll as u128 * u128::from(new) / u128::from(old)) as usize
+            self.viewport_state.scroll = if same_screen {
+                (self.viewport_state.scroll as u128 * u128::from(new) / u128::from(old)) as usize
             } else {
                 0
             };
-            self.scroll_frac = 0.0;
+            self.viewport_state.scroll_frac = 0.0;
         } else if !same_screen {
             // 换了一屏：往上翻的位置、选区都是另一屏的，回到底部。
             self.selection = None;
-            self.scroll = 0;
-            self.scroll_frac = 0.0;
-            self.scroll_rest = 0.0;
+            self.viewport_state.scroll = 0;
+            self.viewport_state.scroll_frac = 0.0;
+            self.viewport_state.scroll_rest = 0.0;
         } else if scrolled && anchor.is_none() {
             let grown = frame.history.1.saturating_sub(self.history.1);
-            self.scroll += grown as usize;
+            self.viewport_state.scroll += grown as usize;
         }
         self.rows.rotate_left(usize::from(frame.scroll).min(rows));
         for (row, line) in frame.lines {
@@ -446,7 +320,7 @@ impl TermTab {
         self.history = frame.history;
         self.cleared = frame.cleared;
         if let Some(line) = anchor {
-            self.scroll = self
+            self.viewport_state.scroll = self
                 .max_scroll()
                 .saturating_sub(self.display_of(line) as usize);
         }
@@ -671,12 +545,12 @@ impl TermTab {
 
     /// 更新网格尺寸。向上翻阅时保留当前首行，跟随输出时按新的可用行数从末尾排列。
     pub fn set_view_size(&mut self, rows: usize, slack: f32) {
-        let anchor = (self.grid_rows() != rows && (self.scroll > 0 || self.scroll_frac > 0.0))
+        let anchor = (self.grid_rows() != rows && self.viewport_state.is_scrolled())
             .then(|| self.view_top());
         self.shown = rows;
-        self.slack = slack;
+        self.viewport_state.slack = slack;
         if let Some(top) = anchor {
-            self.scroll = self.max_scroll().saturating_sub(top as usize);
+            self.viewport_state.scroll = self.max_scroll().saturating_sub(top as usize);
             self.clamp_scroll();
         }
     }
@@ -684,7 +558,18 @@ impl TermTab {
     /// 网格第一行的行号（折起的一段取它的第一行）。
     pub fn top(&self) -> u64 {
         self.row_at(self.view_top())
-            .map_or(self.history.1, |row| row.line(self))
+            .map_or(self.history.1, |row| self.row_line(row))
+    }
+
+    /// Returns the absolute source line represented by a displayed row.
+    pub(crate) fn row_line(&self, row: ViewRow) -> u64 {
+        match row {
+            ViewRow::Line(line) => line,
+            ViewRow::Fold(block, _) => self.blocks[block]
+                .output
+                .unwrap_or_default()
+                .max(self.history.0),
+        }
     }
 
     /// 绝对行号指的那一行：屏幕上的，或者缓存了的历史行；没缓存时 `None`。
@@ -704,16 +589,13 @@ impl TermTab {
         if self.modes.has(Modes::ALT_SCREEN) {
             return 0;
         }
-        self.layout().end.saturating_sub(self.grid_rows() as u64) as usize
+        self.layout().end().saturating_sub(self.grid_rows() as u64) as usize
     }
 
     /// 把往上翻的显示行数限制在有效范围内。
     pub fn clamp_scroll(&mut self) {
         let max = self.max_scroll();
-        self.scroll = self.scroll.min(max);
-        if self.scroll == max {
-            self.scroll_frac = 0.0;
-        }
+        self.viewport_state.clamp(max);
     }
 
     /// 连续的滚动位置：（距最新输出的行数，最大值）。
@@ -721,28 +603,13 @@ impl TermTab {
     /// 最大值扣除零头：第 0 个显示行上沿到达标签栏下沿时不能再往上翻，此时与贴着标签栏排列的位置
     /// 重合，翻到顶和离开顶部时内容不跳。
     pub fn scroll_position(&self) -> (f64, f64) {
-        let max = self.max_scroll();
-        let limit = (max as f64 - f64::from(self.slack)).max(0.0);
-        let position = if self.scroll >= max {
-            limit
-        } else {
-            self.scroll as f64 + f64::from(self.scroll_frac)
-        };
-        (position, limit)
+        self.viewport_state.position(self.max_scroll())
     }
 
     /// 翻到距最新输出 `position` 行的位置（超出范围时夹到两端）。
     pub fn set_scroll_position(&mut self, position: f64) {
-        let max = self.max_scroll();
-        let (_, limit) = self.scroll_position();
-        let position = position.clamp(0.0, limit);
-        if position >= limit {
-            self.scroll = max;
-            self.scroll_frac = 0.0;
-        } else {
-            self.scroll = position.floor() as usize;
-            self.scroll_frac = (position - position.floor()) as f32;
-        }
+        self.viewport_state
+            .set_position(position, self.max_scroll());
     }
 
     /// 视口最上面露出的显示行和它被裁掉的比例（行，`0.0..1.0`）。
@@ -751,19 +618,8 @@ impl TermTab {
     /// 由此换算，滚动和拖动分隔条时每一行的位置都连续。第 0 个显示行在最上面时贴着标签栏；备用屏
     /// 同样贴着标签栏，零头留在下面。
     pub fn viewport(&self) -> (u64, f32) {
-        let top = self.view_top();
-        if top == 0 || self.modes.has(Modes::ALT_SCREEN) {
-            return (top, 0.0);
-        }
-        let shift = self.scroll_frac + self.slack;
-        if shift <= 0.0 {
-            return (top, 0.0);
-        }
-        let above = shift.ceil();
-        match top.checked_sub(above as u64) {
-            Some(first) => (first, above - shift),
-            None => (0, 0.0),
-        }
+        self.viewport_state
+            .visible_top(self.view_top(), self.modes.has(Modes::ALT_SCREEN))
     }
 
     /// 存下辅助进程送来的历史行。
@@ -783,11 +639,11 @@ impl TermTab {
     fn wanted(&self, screens: u64) -> Vec<(u64, u64)> {
         let rows = self.grid_rows() as u64;
         let layout = self.layout();
-        let top = layout.top(self);
+        let top = layout.top(rows, self.viewport_state.scroll);
         let margin = rows * screens;
         // 按像素滚动时网格上面最多露出两行（零头和不足一行的滚动量），下面多露出一行。
         let from = top.saturating_sub(margin.max(2));
-        let to = (top + rows + margin.max(1)).min(layout.len);
+        let to = (top + rows + margin.max(1)).min(layout.len());
         let mut ranges: Vec<(u64, u64)> = Vec::new();
         let mut add = |line: u64| {
             if line < self.history.0 || line >= self.history.1 {
@@ -820,7 +676,7 @@ impl TermTab {
     pub fn missing(&self) -> Option<(u64, u64)> {
         // 看着最新的输出时只要网格上的（折起了一段时网格上会有回滚缓冲里的行），不先往上取；
         // 拖着分隔条时先取一屏。
-        let screens = if self.scroll > 0 || self.scroll_frac > 0.0 {
+        let screens = if self.viewport_state.is_scrolled() {
             CACHE_SCREENS as u64
         } else {
             u64::from(self.ahead)
@@ -864,7 +720,7 @@ impl TermTab {
     }
 
     /// 当前折起来的各段，按位置排好。
-    fn folds(&self) -> Vec<Fold> {
+    fn folds(&self) -> Vec<DisplayFold> {
         if self.folded.is_empty() || self.modes.has(Modes::ALT_SCREEN) {
             return Vec::new();
         }
@@ -876,7 +732,7 @@ impl TermTab {
             .filter_map(|(i, b)| {
                 let start = b.output?.max(self.history.0);
                 let end = b.end?.min(last);
-                (end > start).then_some(Fold {
+                (end > start).then_some(DisplayFold {
                     start,
                     end,
                     block: i,
@@ -886,56 +742,30 @@ impl TermTab {
     }
 
     /// 显示行的排法（折起的各段和总行数），一次算好，逐行查时不必每行重算。
-    fn layout(&self) -> Layout {
+    fn layout(&self) -> DisplayLayout {
         let folds = self.folds();
-        let lines = self.history.1 + self.rows.len() as u64 - self.history.0;
-        let hidden: u64 = folds.iter().map(|f| f.end - f.start - 1).sum();
-        let mut layout = Layout {
-            folds,
-            first: self.history.0,
-            len: lines - hidden,
-            end: 0,
-        };
-        layout.end = self.preview_end(&layout);
-        layout
-    }
-
-    /// 面板行数和屏幕不同时，按辅助进程重排的规则预排。主屏从最后一行内容向上排列，保留可见光标
-    /// 和内容中的光标所在行，清屏前的行不拉回。备用屏从上沿排列。
-    ///
-    /// 重排好的屏幕回来时每一行都在原来的地方。
-    fn preview_end(&self, layout: &Layout) -> u64 {
-        let grid = self.grid_rows() as u64;
-        if grid == self.rows.len() as u64 || self.rows.is_empty() {
-            return layout.len;
-        }
-        let screen = layout.display_of(self.history.1);
-        if self.modes.has(Modes::ALT_SCREEN) {
-            return screen + grid;
-        }
-        let last_content = self
-            .rows
-            .iter()
-            .rposition(|line| !line.text.is_empty() || line.wrapped);
-        let cursor = usize::from(self.cursor.row);
-        // 隐藏的光标停在内容下方时，按最后一行内容定位视口。
-        let cursor = last_content
-            .filter(|_| !self.cursor.visible)
-            .map_or(cursor, |last| cursor.min(last));
-        let used = last_content
-            .map_or(0, |i| i + 1)
-            .max(cursor + 1)
-            .min(self.rows.len());
-        let last = layout.display_of(self.history.1 + used as u64 - 1) + 1;
-        let cursor = layout.display_of(self.history.1 + cursor as u64);
-        // 清屏前的行不拉回屏幕：网格第一行不早于清屏的分界，变高的部分在下方留空。
-        let floor = self.cleared.clamp(self.history.0, self.history.1);
-        last.max(layout.display_of(floor) + grid).min(cursor + grid)
+        let last = self.history.1 + self.rows.len() as u64;
+        let layout = DisplayLayout::new(folds, self.history.0, last);
+        let end = layout.preview_end(PreviewState {
+            grid_rows: self.grid_rows() as u64,
+            screen_rows: self.rows.len(),
+            alternate_screen: self.modes.has(Modes::ALT_SCREEN),
+            last_content_row: self
+                .rows
+                .iter()
+                .rposition(|line| !line.text.is_empty() || line.wrapped),
+            cursor_row: usize::from(self.cursor.row),
+            cursor_visible: self.cursor.visible,
+            history_start: self.history.0,
+            history_end: self.history.1,
+            cleared_until: self.cleared,
+        });
+        layout.with_end(end)
     }
 
     /// 一共有几个显示行。
     pub fn display_len(&self) -> u64 {
-        self.layout().len
+        self.layout().len()
     }
 
     /// 第 `line` 行是第几个显示行（在折起的一段里时是那一段的那一行）。
@@ -952,7 +782,8 @@ impl TermTab {
     ///
     /// 显示行比网格还少时（刚开的终端折了一段）从第一行画起。
     pub fn view_top(&self) -> u64 {
-        self.layout().top(self)
+        self.layout()
+            .top(self.grid_rows() as u64, self.viewport_state.scroll)
     }
 
     /// 从第 `first` 个显示行起的 `count` 行；下面没有内容的行不在里面。
@@ -965,13 +796,13 @@ impl TermTab {
 
     /// 翻到让第 `line` 行出现在网格的第 `at` 行（`at` 超出网格时夹到最后一行）。
     pub fn scroll_to(&mut self, line: u64, at: u64) {
-        self.scroll_frac = 0.0;
+        self.viewport_state.scroll_frac = 0.0;
         let rows = self.grid_rows() as u64;
         let target = self
             .display_of(line)
             .saturating_sub(at.min(rows.saturating_sub(1)));
-        let bottom = self.layout().end.saturating_sub(rows);
-        self.scroll = bottom.saturating_sub(target) as usize;
+        let bottom = self.layout().end().saturating_sub(rows);
+        self.viewport_state.scroll = bottom.saturating_sub(target) as usize;
         self.clamp_scroll();
     }
 
@@ -1001,7 +832,7 @@ impl TermTab {
     /// 看最新输出时还看着最新的；翻上去时网格第一行不动。网格第一行在
     /// 要折起的输出里时改为从这个块的第一行排：折起的那一行落在第一行会被吸顶的命令行遮住。
     pub fn set_folded(&mut self, id: u32, folded: bool) {
-        let anchor = (self.scroll > 0).then(|| {
+        let anchor = (self.viewport_state.scroll > 0).then(|| {
             let top = self.top();
             match self.blocks.iter().find(|b| b.id == id) {
                 Some(b) if folded && top > b.prompt && top < self.block_end(b) => b.prompt,
@@ -1108,72 +939,30 @@ impl TermTab {
     /// 辅助进程重排、清回滚以后块的行号会变，折叠按编号记，不受影响；没了的块不再
     /// 记着折叠。
     pub fn set_blocks(&mut self, blocks: Vec<Block>) {
-        let anchor = (self.scroll > 0).then(|| self.top());
-        let frac = self.scroll_frac;
+        let anchor = (self.viewport_state.scroll > 0).then(|| self.top());
+        let frac = self.viewport_state.scroll_frac;
         self.folded.retain(|id| blocks.iter().any(|b| b.id == *id));
         self.blocks = blocks;
         if let Some(anchor) = anchor {
             self.scroll_to(anchor, 0);
-            self.scroll_frac = frac;
+            self.viewport_state.scroll_frac = frac;
         }
         self.clamp_scroll();
     }
 
     /// 选区按单位扩好的（起点，终点），终点那一格不含；空选区返回 `None`。
     pub fn selection_range(&self) -> Option<(Point, Point)> {
-        let s = self.selection?;
-        let (from, to) = if s.anchor <= s.head {
-            (s.anchor, s.head)
-        } else {
-            (s.head, s.anchor)
-        };
-        let range = match s.unit {
-            Unit::Char => (from, to),
-            Unit::Word => {
-                let start = self.word_at(from).map_or_else(
-                    || Point {
-                        col: self
-                            .char_span(from.line, from.col)
-                            .map_or(from.col, |(s, _)| s),
-                        ..from
-                    },
-                    |(start, _)| start,
-                );
-                let end = self.word_at(to).map_or_else(
-                    || Point {
-                        col: self
-                            .char_span(to.line, to.col)
-                            .map_or_else(|| to.col.saturating_add(1), |(_, e)| e),
-                        ..to
-                    },
-                    |(_, end)| end,
-                );
-                (start, end)
-            }
-            // 按逻辑行选：折成几个显示行的一条命令整条选中。
-            Unit::Line => (
-                Point {
-                    line: self.logical_rows(from.line).0,
-                    col: 0,
-                },
-                Point {
-                    line: self.logical_rows(to.line).1,
-                    col: usize::MAX,
-                },
-            ),
-        };
-        (range.0 < range.1).then_some(range)
+        winc_terminal::selection_range(
+            self.selection?,
+            |point| self.word_at(point),
+            |line, col| self.char_span(line, col),
+            |line| self.logical_rows(line),
+        )
     }
 
     /// 第 `line` 行上选中的格子范围（画选区用）。
     pub fn selected_cols(&self, line: u64) -> Option<(usize, usize)> {
-        let (from, to) = self.selection_range()?;
-        if line < from.line || line > to.line {
-            return None;
-        }
-        let start = if line == from.line { from.col } else { 0 };
-        let end = if line == to.line { to.col } else { usize::MAX };
-        (start < end).then_some((start, end))
+        winc_terminal::selected_columns(self.selection_range()?, line)
     }
 
     /// 鼠标所在位置 `at`（以格为单位，带小数）对应的整字边界。
@@ -1181,14 +970,7 @@ impl TermTab {
     /// 落在字符的左半边取起点、右半边取终点：窄字符在半格处切换，宽字符在两格
     /// 之间切换，不会停在宽字符中间；行还没取回来或超出内容末尾时按单格四舍五入。
     pub(super) fn char_boundary(&self, line: u64, at: f32) -> usize {
-        if at <= 0.0 {
-            return 0;
-        }
-        match self.char_span(line, at.floor() as usize) {
-            Some((start, end)) if at < (start + end) as f32 * 0.5 => start,
-            Some((_, end)) => end,
-            None => at.round() as usize,
-        }
+        winc_terminal::char_boundary(line, at, |line, col| self.char_span(line, col))
     }
 
     /// 第 `line` 行第 `col` 格所在字符的格范围（起点，终点），终点不含。

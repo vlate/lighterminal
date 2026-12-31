@@ -871,6 +871,9 @@ impl App {
 
     /// 命令当前是否可用：属于某个模块的命令只在模块开着时可用。
     pub(in crate::app) fn action_available(&self, action: Action) -> bool {
+        if self.terminal_only && !terminal_only_action_available(action) {
+            return false;
+        }
         match action {
             Action::Save | Action::SaveWithoutFormatting | Action::SaveAs
                 if self.editor.active().is_some_and(|doc| doc.terminal) =>
@@ -1165,6 +1168,47 @@ impl App {
     }
 }
 
+fn terminal_only_action_available(action: Action) -> bool {
+    use Action::*;
+
+    matches!(
+        action,
+        ShowCommands
+            | Settings
+            | KeyboardShortcuts
+            | ReleaseNotes
+            | RecentNotices
+            | Copy
+            | Paste
+            | SelectAll
+            | CloseWindow
+            | Quit
+            | ToggleFullScreen
+            | ToggleAlwaysOnTop
+            | IncreaseFontSize
+            | DecreaseFontSize
+            | ResetFontSize
+            | ZoomIn
+            | ZoomOut
+            | ResetZoom
+            | ThemeAuto
+            | ThemeLight
+            | ThemeDark
+    ) || (action.module() == Some(winc_keymap::Module::Terminal)
+        && !matches!(
+            action,
+            NewSshTerminal
+                | RunConfiguration
+                | RunCurrentFile
+                | SelectPythonInterpreter
+                | StopConfiguration
+                | EditRunConfigurations
+                | InstallShellCommand
+                | UninstallShellCommand
+                | SendToTerminal
+        ))
+}
+
 /// 命令 `action` 在就地重命名期间是否只编辑名称或在名称内移动光标，不必先确认重命名。
 fn renames_inline(action: Action) -> bool {
     use Action::*;
@@ -1187,4 +1231,33 @@ fn renames_inline(action: Action) -> bool {
             | DeleteAllLeft
             | DeleteAllRight
     )
+}
+
+#[cfg(test)]
+mod terminal_only_tests {
+    use super::*;
+
+    #[test]
+    fn terminal_only_rejects_editor_actions_but_keeps_terminal_actions() {
+        let config = winc_config::Config {
+            terminal_enabled: Some(true),
+            ..Default::default()
+        };
+        let mut app = App::for_test(winc_editor::Editor::default(), config);
+        app.terminal_only = true;
+
+        assert!(app.action_available(Action::NewTerminal));
+        assert!(app.action_available(Action::ShowCommands));
+        assert!(!app.action_available(Action::OpenFile));
+        assert!(!app.action_available(Action::NewFile));
+        assert!(!app.action_available(Action::QuickOpen));
+    }
+
+    #[test]
+    fn terminal_only_excludes_run_and_shell_install_actions() {
+        assert!(!terminal_only_action_available(Action::RunConfiguration));
+        assert!(!terminal_only_action_available(Action::InstallShellCommand));
+        assert!(!terminal_only_action_available(Action::SendToTerminal));
+        assert!(terminal_only_action_available(Action::NewTerminal));
+    }
 }

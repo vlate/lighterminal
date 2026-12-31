@@ -60,3 +60,34 @@ fn mixed_positions_skip_ephemeral_tabs_and_shell_entries_stay_grouped() {
     );
     assert!(!saved.open);
 }
+
+#[test]
+fn standalone_terminal_session_is_saved_and_restored_without_editor_tabs() {
+    let mut app = App::for_test(
+        Editor::default(),
+        winc_config::Config {
+            terminal_enabled: Some(true),
+            ..Default::default()
+        },
+    );
+    app.terminal.want = vec![b"/tmp".to_vec()];
+
+    let saved = app.standalone_session().expect("terminal session is saved");
+    assert!(saved.tabs.is_empty());
+    assert_eq!(
+        saved.terminal.as_ref().unwrap().tabs,
+        [PathBuf::from("/tmp")]
+    );
+
+    let mut restored = App::for_test(
+        Editor::default(),
+        winc_config::Config {
+            terminal_enabled: Some(true),
+            ..Default::default()
+        },
+    );
+    restored.attach_idle_helper();
+    restored.state.standalone = Some(saved);
+    restored.restore_terminal_for_window();
+    assert_eq!(restored.terminal.want, [b"/tmp".to_vec()]);
+}

@@ -289,12 +289,18 @@ impl App {
         if self.frame.bench.silent() || self.restoring_tabs() {
             return;
         }
-        let session = self.current_session();
+        let session = self.current_session().cloned().or_else(|| {
+            self.editor
+                .root()
+                .is_none()
+                .then(|| self.state.standalone.clone())
+                .flatten()
+        });
         if let Some(terminal) = session
             .as_ref()
             .and_then(|session| session.terminal.clone())
         {
-            let aux = session.and_then(|session| session.aux.clone());
+            let aux = session.and_then(|session| session.aux);
             self.restore_terminal(&terminal);
             if aux.is_some() {
                 self.restore_aux_session(aux.as_ref());

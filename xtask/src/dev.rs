@@ -29,6 +29,7 @@ struct Member {
 /// 新增内部依赖时必须在此登记。
 const LAYERS: &[(&str, &[&str])] = &[
     ("winc", &["winc-app"]),
+    ("lighterminal", &["winc-app"]),
     (
         "winc-app",
         &[
@@ -46,6 +47,7 @@ const LAYERS: &[(&str, &[&str])] = &[
             "winc-search",
             "winc-syntax",
             "winc-theme",
+            "winc-terminal",
             "winc-typeset",
             "winc-version",
             "winc-vim",

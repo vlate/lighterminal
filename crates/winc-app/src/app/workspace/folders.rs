@@ -68,6 +68,9 @@ impl App {
     ///
     /// 单独打开着一组中的打开的目录时，先恢复这一组，再加入新的目录。
     pub(crate) fn add_folder(&mut self, path: &Path) {
+        if self.terminal_only {
+            return;
+        }
         if self.disk.solo {
             self.attach_group();
         }

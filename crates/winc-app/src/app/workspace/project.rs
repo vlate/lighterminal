@@ -135,6 +135,9 @@ impl App {
     ///
     /// 文件树、快速打开等窗口内的入口将项目文件作为文本打开。
     pub(in crate::app) fn open_from_outside(&mut self, path: &Path) {
+        if self.terminal_only {
+            return;
+        }
         if is_project(path) {
             self.open_folder(path);
             return;
@@ -148,6 +151,9 @@ impl App {
     /// 设置了 `editor.openFilesInNewWindow`、本窗口开着目录而 `path` 是不在其中的本机文件时，
     /// 不加入本窗口，交给整个应用另选窗口（开着其所在目录的窗口、没有打开目录的窗口或新窗口）。
     pub(in crate::app) fn open_picked_file(&mut self, path: &Path) {
+        if self.terminal_only {
+            return;
+        }
         let outside = self.config.open_files_in_new_window == Some(true)
             && !winc_backend::is_remote(path)
             && !is_project(path)

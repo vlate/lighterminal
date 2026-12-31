@@ -69,6 +69,7 @@ impl App {
                 config_rev: 0,
             },
             config,
+            terminal_only: false,
             plugins: None,
             plugin_runtime: Default::default(),
             state: State::default(),

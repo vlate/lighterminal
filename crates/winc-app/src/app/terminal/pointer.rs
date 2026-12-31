@@ -88,7 +88,7 @@ impl App {
         let cells = (x - grid.x) / self.metrics.terminal_cell;
         let last = tab.display_len().checked_sub(1)?;
         let row = tab.row_at(self.terminal_display_row(y).min(last))?;
-        let line = row.line(tab);
+        let line = tab.row_line(row);
         let col = if between {
             tab.char_boundary(line, cells)
         } else {
@@ -398,9 +398,9 @@ impl App {
             self.request_redraw();
             return;
         }
-        tab.scroll_rest += dy / line_height;
-        let lines = tab.scroll_rest.trunc();
-        tab.scroll_rest -= lines;
+        tab.viewport_state.scroll_rest += dy / line_height;
+        let lines = tab.viewport_state.scroll_rest.trunc();
+        tab.viewport_state.scroll_rest -= lines;
         let lines = lines as isize;
         if lines == 0 {
             return;

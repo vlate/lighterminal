@@ -23,6 +23,7 @@ winc-theme.workspace = true
 winc-typeset.workspace = true
 winc-vim.workspace = true
 winc-pty.workspace = true
+winc-terminal.workspace = true
 winc-i18n.workspace = true
 winc-keymap.workspace = true
 winc-layout.workspace = true

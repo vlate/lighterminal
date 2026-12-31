@@ -59,6 +59,9 @@ impl App {
     /// `path` 可以是项目文件（见 [`super::project`]），按其第一个目录判断；该目录位于未连接的
     /// 远端主机时先连接，再打开项目。
     pub(in crate::app) fn open_folder(&mut self, path: &Path) {
+        if self.terminal_only {
+            return;
+        }
         let Some((root, project)) = self.folder_target(path) else {
             return;
         };
@@ -149,6 +152,9 @@ impl App {
         new_window: bool,
         never_ask: bool,
     ) {
+        if self.terminal_only {
+            return;
+        }
         if never_ask {
             self.config.open_folder_in_new_window = Some(new_window);
             self.save_config();
@@ -168,6 +174,9 @@ impl App {
     ///
     /// `path` 为项目文件时打开项目；其第一个目录已在当前窗口打开时就地载入项目。
     pub(in crate::app) fn switch_folder(&mut self, path: &Path) {
+        if self.terminal_only {
+            return;
+        }
         let Some((folder, project)) = self.folder_target(path) else {
             return;
         };
@@ -210,6 +219,9 @@ impl App {
     /// 启动时开着、尚未输入过内容的终端由该目录的终端替换，用过的保留。窗口里的标签随目录一起
     /// 保留，未命名文档的备份随之改放到该目录名下。
     pub(in crate::app) fn open_first_folder(&mut self, target: &Path) {
+        if self.terminal_only {
+            return;
+        }
         if self.editor.root().is_some() {
             self.switch_folder(target);
             return;
@@ -260,6 +272,9 @@ impl App {
     ///
     /// 不处理当前已打开的目录和其他标签，调用方须先完成这些处理。`path` 为项目文件时打开项目。
     pub(crate) fn open_folder_now(&mut self, path: &Path) {
+        if self.terminal_only {
+            return;
+        }
         let Some((folder, project)) = self.folder_target(path) else {
             return;
         };
@@ -625,11 +640,13 @@ impl App {
             return None;
         }
         let tabs = self.session_tabs(false);
-        (!tabs.tabs.is_empty()).then(|| Session {
+        let terminal = self.terminal_session_with_tabs(&[]);
+        (!tabs.tabs.is_empty() || terminal.is_some()).then(|| Session {
             tabs: tabs.tabs,
             active: tabs.active,
             languages: tabs.languages,
             encodings: tabs.encodings,
+            terminal,
             ..Session::default()
         })
     }
@@ -986,6 +1003,9 @@ impl App {
 
     /// 打开指定的最近目录或项目，缺失时更新最近列表。
     pub(in crate::app) fn open_recent_folder(&mut self, folder: &Path, new_window: bool) {
+        if self.terminal_only {
+            return;
+        }
         if self.reopen_remote(folder) {
             return;
         }
@@ -1004,6 +1024,18 @@ impl App {
 
     /// 执行开始页上被点击的项 `action`。
     pub(in crate::app) fn run_start_action(&mut self, action: StartAction) {
+        if self.terminal_only
+            && !matches!(
+                action,
+                StartAction::Settings
+                    | StartAction::Language
+                    | StartAction::Theme
+                    | StartAction::Appearance(_)
+                    | StartAction::Command(_)
+            )
+        {
+            return;
+        }
         match action {
             StartAction::Settings => self.open_settings(),
             StartAction::NewFile => self.new_file(),

@@ -642,6 +642,8 @@ pub struct SettingsView<'a> {
     pub debug: f32,
     /// 是否显示插件页。
     pub plugins: bool,
+    /// 是否处于只显示终端适用设置的独立应用模式。
+    pub terminal_only: bool,
     /// 正在输入的设置项：输入格式化命令时换成更宽的输入框。
     pub editing: Option<Setting>,
     /// 分类列表的滚动量（像素）。
@@ -767,6 +769,7 @@ impl SettingsLayout {
             lsp,
             debug,
             plugins,
+            terminal_only,
             editing,
             nav_scroll,
             scroll,
@@ -880,6 +883,7 @@ impl SettingsLayout {
                 lsp: lsp > 0.0,
                 debug: debug > 0.0,
                 plugins,
+                terminal_only,
             };
             search_sections(query, listed, modules)
         } else {

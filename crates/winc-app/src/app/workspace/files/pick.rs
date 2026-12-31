@@ -99,6 +99,31 @@ enum PickMode {
 }
 
 impl Pick {
+    fn blocked_in_terminal_only(&self) -> bool {
+        matches!(
+            self,
+            Self::Open
+                | Self::OpenFolder
+                | Self::FolderOf(_)
+                | Self::WslFolder(_)
+                | Self::SaveAs(_)
+                | Self::WorktreeFolder
+                | Self::AddFolder
+                | Self::KeyFile
+                | Self::RemoteServer(_)
+                | Self::Download(_)
+                | Self::SaveProject
+                | Self::ProjectIcon
+                | Self::OpenProject
+                | Self::PluginFolder
+                | Self::DevelopmentPluginFolder
+                | Self::PluginArchive
+                | Self::PluginInputFile { .. }
+                | Self::PluginInputFolder { .. }
+                | Self::PluginInputSaveFile { .. }
+        )
+    }
+
     /// 返回对话框的选择模式（打开文件、打开目录或另存为）。
     fn mode(&self) -> PickMode {
         match self {
@@ -200,6 +225,9 @@ impl App {
     /// macOS 和 Windows 使用系统对话框，其他 Unix 平台使用 XDG 桌面门户。
     /// 门户不可用时由 `App::pick_failed` 说明原因。
     pub(in crate::app) fn pick(&mut self, kind: Pick) {
+        if self.terminal_only && kind.blocked_in_terminal_only() {
+            return;
+        }
         let Some(proxy) = self.link.proxy.clone() else {
             return;
         };
@@ -472,5 +500,21 @@ impl App {
         }
 
         self.request_redraw();
+    }
+}
+
+#[cfg(test)]
+mod terminal_only_tests {
+    use super::*;
+
+    #[test]
+    fn terminal_only_blocks_workspace_and_remote_pickers() {
+        assert!(Pick::Open.blocked_in_terminal_only());
+        assert!(Pick::OpenFolder.blocked_in_terminal_only());
+        assert!(Pick::OpenProject.blocked_in_terminal_only());
+        assert!(Pick::RemoteServer(String::new()).blocked_in_terminal_only());
+        assert!(Pick::PluginFolder.blocked_in_terminal_only());
+        assert!(!Pick::BackgroundImage.blocked_in_terminal_only());
+        assert!(!Pick::ImportTheme.blocked_in_terminal_only());
     }
 }

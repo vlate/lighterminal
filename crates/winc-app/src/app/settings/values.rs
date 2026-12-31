@@ -254,6 +254,7 @@ impl App {
             lsp: true,
             debug: true,
             plugins: true,
+            terminal_only: self.terminal_only,
         };
         let mut changed = Vec::new();
         for setting in Setting::all(&self.settings.listed, modules) {
