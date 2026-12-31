@@ -11,7 +11,7 @@ use super::{App, Focus};
 use crate::field::TextField;
 
 pub(crate) use winc_terminal::layout::{
-    LIST_GAP, TAB_GAP, TAB_MAX, TAB_SQUEEZED, TAB_STANDARD, fit_named_tabs, fit_tabs, tabs_narrowed,
+    LIST_GAP, TAB_GAP, TAB_SQUEEZED, TAB_STANDARD, fit_named_tabs, tabs_narrowed,
 };
 /// 拖动起始距离（逻辑像素），与编辑区标签的拖动阈值相同。
 const THRESHOLD: f32 = 4.0;

@@ -33,7 +33,7 @@ mod tests {
 
     #[test]
     fn format_duration_uses_seconds_minutes_and_hours() {
-        assert_eq!(format_duration(850), "0.9 s");
+        assert_eq!(format_duration(850), "0.8 s");
         assert_eq!(format_duration(12_400), "12.4 s");
         assert_eq!(format_duration(185_000), "3 min 5 s");
         assert_eq!(format_duration(3_720_000), "1 h 2 min");

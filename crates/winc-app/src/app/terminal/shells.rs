@@ -16,7 +16,10 @@ pub(crate) use winc_terminal::shells::{
     REMOTE_DETECT, ShellChoice, command_words, program_path, remote_candidates, remote_shells,
     remote_windows_candidates, remote_windows_shells, still_usable,
 };
-use winc_terminal::shells::{git_bash, msys2_shells, unix_shells, windows_shells};
+#[cfg(not(windows))]
+use winc_terminal::shells::unix_shells;
+#[cfg(windows)]
+use winc_terminal::shells::{git_bash, msys2_shells, windows_shells};
 
 /// 检测本机的 shell。
 #[cfg(not(windows))]

@@ -7,6 +7,7 @@ use super::*;
 use crate::app::Hover;
 use crate::app::workspace::panes::{DIVIDER, GRIP};
 
+pub(crate) use super::pane_cards;
 use winc_terminal::layout::PANE_MIN;
 
 impl App {
