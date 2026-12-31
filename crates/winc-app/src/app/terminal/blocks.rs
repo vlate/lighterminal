@@ -23,14 +23,7 @@ const LONG_COMMAND: u32 = 10_000;
 /// 里的报错通常都在靠前的部分。
 const ERROR_LINES: u64 = 20_000;
 
-/// 重新运行 `text` 要发给 shell 的字节：⌃U 清掉提示符后面已经敲的字，命令按粘贴的方式送进去
-/// （开了括号粘贴时多行命令不会一行一行地跑），再回车。
-fn rerun_bytes(text: &str, modes: Modes) -> Vec<u8> {
-    let mut bytes = vec![0x15];
-    input::paste(text, modes, &mut bytes);
-    bytes.push(b'\r');
-    bytes
-}
+pub(crate) use winc_terminal::blocks::{format_duration, rerun_bytes};
 
 /// F8 在报错之间跳的状态。
 pub(crate) struct ErrorNav {
@@ -84,18 +77,6 @@ fn command_name(block: &Block) -> String {
         t!("terminal-quoted-command", command = format!("{short}…"))
     } else {
         t!("terminal-quoted-command", command = short)
-    }
-}
-
-/// 把时长（毫秒）写成「0.8 s」「12.4 s」「3 min 5 s」「1 h 2 min」这样的文字。
-pub(crate) fn format_duration(ms: u32) -> String {
-    let s = ms / 1000;
-    if s < 60 {
-        format!("{:.1} s", f64::from(ms) / 1000.0)
-    } else if s < 3600 {
-        format!("{} min {} s", s / 60, s % 60)
-    } else {
-        format!("{} h {} min", s / 3600, s / 60 % 60)
     }
 }
 
@@ -519,7 +500,7 @@ impl App {
             }
             for found in locations(line, false) {
                 let Some(line_no) = found.line else { continue };
-                let Some(path) = found.resolve(root.as_deref(), cwd.as_deref()) else {
+                let Some(path) = super::locate::resolve_location(&found, root.as_deref(), cwd.as_deref()) else {
                     continue;
                 };
                 // 同一个位置报多次（rustc 的 `-->` 加上下面的注释）只算一处。

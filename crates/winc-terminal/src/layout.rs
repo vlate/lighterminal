@@ -1,4 +1,171 @@
-//! Mapping terminal history lines to visible rows, including folded output.
+//! Mapping terminal history lines to visible rows, including folded output, and
+//! shared geometry for terminal tabs, split panes, and vertical tab lists.
+
+use cpui_render::Rect;
+
+/// Space reserved for a standard tab when laying out the tab strip (logical pixels).
+pub const TAB_STANDARD: f32 = 120.0;
+/// Maximum width of a tab regardless of its label (logical pixels).
+pub const TAB_MAX: f32 = 220.0;
+/// Minimum width of a squeezed tab (logical pixels).
+pub const TAB_SQUEEZED: f32 = 72.0;
+/// Gap between adjacent horizontal tabs (logical pixels).
+pub const TAB_GAP: f32 = 4.0;
+/// Gap between adjacent vertical list entries (logical pixels).
+pub const LIST_GAP: f32 = 2.0;
+/// Maximum default width of a vertical tab list (logical pixels).
+pub const LIST_DEFAULT: f32 = 144.0;
+/// Width of the divider between split panes (logical pixels).
+pub const DIVIDER: f32 = 1.0;
+/// Dragging tolerance on either side of a divider or list edge (logical pixels).
+pub const GRIP: f32 = 3.0;
+/// Minimum width or height of a split terminal pane (logical pixels).
+pub const PANE_MIN: f32 = 80.0;
+/// Minimum width reserved for terminal content next to a vertical tab list (logical pixels).
+pub const MIN_WIDTH: f32 = 280.0;
+
+/// Geometry values supplied by the host theme and window layout.
+#[derive(Debug, Clone, Copy)]
+pub struct Metrics {
+    /// Height of the window top bar (logical pixels).
+    pub top_bar: f32,
+    /// Y coordinate below the window top bar (logical pixels).
+    pub top_bar_end: f32,
+    /// Height of a tab row (logical pixels).
+    pub tab_height: f32,
+    /// Height of the terminal panel header (logical pixels).
+    pub header: f32,
+    /// Width of the divider between split panes (logical pixels).
+    pub divider: f32,
+    /// Dragging tolerance around dividers (logical pixels).
+    pub grip: f32,
+    /// Minimum width reserved for terminal content (logical pixels).
+    pub min_width: f32,
+    /// Minimum width or height of a split terminal pane (logical pixels).
+    pub pane_min: f32,
+}
+
+impl Metrics {
+    /// Returns the height of the terminal header for a panel at `card`.
+    pub fn header_height(&self, card: Rect) -> f32 {
+        if card.y < self.top_bar_end {
+            self.top_bar
+        } else {
+            self.header
+        }
+    }
+
+    /// Returns the vertical inset of the first tab from the panel's top edge.
+    pub fn tab_inset(&self, card: Rect) -> f32 {
+        (self.header_height(card) - self.tab_height) / 2.0
+    }
+
+    /// Splits `card` among panes with relative `shares`; `column` stacks panes vertically.
+    ///
+    /// Vertical panes include the extra header lift so each pane's grid starts below its
+    /// own tab header.
+    pub fn pane_cards(&self, card: Rect, shares: &[f32], column: bool) -> Vec<Rect> {
+        let n = shares.len().max(1);
+        let gaps = self.divider * (n - 1) as f32;
+        let header = if column {
+            self.header_height(card)
+        } else {
+            0.0
+        };
+        let (start, length) = match column {
+            false => (card.x, card.w),
+            true => (card.y + header, card.h - header),
+        };
+        let room = (length - gaps).max(0.0);
+        let total: f32 = shares.iter().sum();
+        let fraction = |s: f32| {
+            if total > 0.0 {
+                s / total
+            } else {
+                1.0 / n as f32
+            }
+        };
+        let mut at = start;
+        (0..n)
+            .map(|i| {
+                let last = i + 1 == n;
+                let size = match last {
+                    true => (start + length - at).max(0.0),
+                    false => (room * fraction(shares.get(i).copied().unwrap_or(1.0))).floor(),
+                };
+                let rect = match column {
+                    false => Rect::new(at, card.y, size, card.h),
+                    true if i == 0 => Rect::new(card.x, card.y, card.w, size + header),
+                    true => {
+                        let lift = self.header_height(Rect::new(card.x, at - self.header, card.w, 0.0));
+                        Rect::new(card.x, at - lift, card.w, size + lift)
+                    }
+                };
+                at += size + self.divider;
+                rect
+            })
+            .collect()
+    }
+
+    /// Returns the width of a vertical tab list for a column `card_w` wide.
+    ///
+    /// `wanted` is the dragged width; `0` means the list has not been dragged.
+    pub fn list_width(&self, card_w: f32, wanted: f32) -> f32 {
+        let default = (card_w / 3.0).min(LIST_DEFAULT).floor();
+        if wanted <= 0.0 {
+            return default;
+        }
+        let most = (card_w - self.min_width).max(default);
+        wanted.clamp(default.min(TAB_SQUEEZED), most).floor()
+    }
+}
+
+/// Shrinks `widths` together when they exceed `room`, starting with the widest.
+///
+/// Tabs already narrower than [`TAB_SQUEEZED`] keep their width.
+pub fn fit_tabs(widths: &mut [f32], room: f32) {
+    let gaps = TAB_GAP * widths.len().saturating_sub(1) as f32;
+    let room = room - gaps;
+    if widths.iter().sum::<f32>() <= room {
+        return;
+    }
+    let cap = shared_limit(widths, room);
+    for w in widths {
+        let least = w.min(TAB_SQUEEZED);
+        *w = w.min(cap).max(least).floor();
+    }
+}
+
+/// Finds a cap such that values below it stay unchanged and the rest sum to `room`.
+fn shared_limit(values: &[f32], room: f32) -> f32 {
+    let mut cap = room / values.len().max(1) as f32;
+    loop {
+        let narrow = values.iter().filter(|&&w| w < cap);
+        let (sum, count) = narrow.fold((0.0, 0), |(s, n), w| (s + w, n + 1));
+        let next = (room - sum) / (values.len() - count).max(1) as f32;
+        if next <= cap || count == values.len() {
+            return cap;
+        }
+        cap = next;
+    }
+}
+
+/// Computes tab widths in `widths` from the label widths `names`, capped at [`TAB_MAX`].
+pub fn fit_named_tabs(names: &[f32], room: f32, widths: &mut Vec<f32>) {
+    widths.clear();
+    widths.extend(names.iter().map(|&w| w.min(TAB_MAX)));
+    fit_tabs(widths, room);
+}
+
+/// Returns whether `widths` are narrower than their label widths `names`.
+///
+/// Differences below one logical pixel caused by [`fit_tabs`] rounding are ignored.
+pub fn tabs_narrowed(names: &[f32], widths: &[f32]) -> bool {
+    names
+        .iter()
+        .zip(widths)
+        .any(|(&name, &width)| width <= name.min(TAB_MAX) - 1.0)
+}
 
 /// A folded range of history lines.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -222,5 +389,35 @@ mod tests {
             }),
             7
         );
+    }
+
+    #[test]
+    fn fit_tabs_squeezes_wide_tabs_and_keeps_narrow_ones() {
+        let mut widths = [40.0, 120.0, 180.0];
+        fit_tabs(&mut widths, 240.0);
+        assert_eq!(widths[0], 40.0);
+        assert!(widths.iter().sum::<f32>() + TAB_GAP * 2.0 <= 240.0);
+        assert!(widths[1] >= TAB_SQUEEZED && widths[2] >= TAB_SQUEEZED);
+    }
+
+    #[test]
+    fn pane_cards_cover_the_whole_card_without_overlap() {
+        let metrics = Metrics {
+            top_bar: 40.0,
+            top_bar_end: 46.0,
+            tab_height: 26.0,
+            header: 36.0,
+            divider: DIVIDER,
+            grip: GRIP,
+            min_width: MIN_WIDTH,
+            pane_min: PANE_MIN,
+        };
+        let card = Rect::new(0.0, 100.0, 600.0, 400.0);
+        let cards = metrics.pane_cards(card, &[1.0, 3.0], false);
+        assert_eq!(cards.len(), 2);
+        assert_eq!(cards[0].x, 0.0);
+        assert_eq!(cards[1].right(), card.right());
+        assert_eq!(cards[1].x - cards[0].right(), DIVIDER);
+        assert_eq!(cards[0].w + cards[1].w + DIVIDER, card.w);
     }
 }

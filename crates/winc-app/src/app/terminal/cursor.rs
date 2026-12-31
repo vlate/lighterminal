@@ -22,14 +22,11 @@ impl App {
 
     /// 返回 `cursor` 实际使用的形状和是否闪烁，各项分别取程序的指定或终端设置。
     pub(crate) fn terminal_cursor(&self, cursor: Cursor) -> (CursorShape, bool) {
-        let shape = cursor.shape.unwrap_or(match self.terminal_cursor_style() {
-            CursorStyle::Line => CursorShape::Bar,
-            CursorStyle::Block => CursorShape::Block,
-            CursorStyle::Underline => CursorShape::Underline,
-        });
-        let blink = cursor
-            .blink
-            .unwrap_or_else(|| self.terminal_cursor_blinks());
-        (shape, blink)
+        let preference = match self.terminal_cursor_style() {
+            CursorStyle::Line => winc_terminal::cursor::CursorPreference::Line,
+            CursorStyle::Block => winc_terminal::cursor::CursorPreference::Block,
+            CursorStyle::Underline => winc_terminal::cursor::CursorPreference::Underline,
+        };
+        winc_terminal::cursor::resolve(cursor, preference, self.terminal_cursor_blinks())
     }
 }

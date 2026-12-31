@@ -525,19 +525,37 @@ pub(crate) fn insert_pane(tabs: &mut Vec<TermTab>, index: usize, tab: TermTab) {
     put_group(tabs, index, all, at + 1);
 }
 
+/// 宿主提供给共享终端布局的几何参数。
+pub(crate) const LAYOUT_METRICS: winc_terminal::layout::Metrics = winc_terminal::layout::Metrics {
+    top_bar: TOP_BAR,
+    top_bar_end: TOP_BAR_END,
+    tab_height: winc_theme::TAB_HEIGHT,
+    header: HEADER,
+    divider: winc_terminal::layout::DIVIDER,
+    grip: winc_terminal::layout::GRIP,
+    min_width: MIN_WIDTH,
+    pane_min: winc_terminal::layout::PANE_MIN,
+};
+
 /// 面板标签栏的高度（逻辑像素）：`card` 从顶栏那一行开始时（面板在右边）用 `TOP_BAR`，
 /// 使终端标签和文件标签排在同一行；面板在下面时用 `HEADER`。
 pub(crate) fn header_height(card: Rect) -> f32 {
-    if card.y < TOP_BAR_END {
-        TOP_BAR
-    } else {
-        HEADER
-    }
+    LAYOUT_METRICS.header_height(card)
 }
 
 /// 第一个标签离面板左边的距离（逻辑像素），与标签上下的留白相同。
 pub(crate) fn tab_inset(card: Rect) -> f32 {
-    (header_height(card) - winc_theme::TAB_HEIGHT) / 2.0
+    LAYOUT_METRICS.tab_inset(card)
+}
+
+/// 按份额 `shares` 把内容区域 `card` 分给各拆分终端。
+pub(crate) fn pane_cards(card: Rect, shares: &[f32], column: bool) -> Vec<Rect> {
+    LAYOUT_METRICS.pane_cards(card, shares, column)
+}
+
+/// 一栏宽 `card_w` 时竖向标签列表的宽度，`wanted` 为拖出的宽度（0 表示没拖过）。
+pub(crate) fn list_width(card_w: f32, wanted: f32) -> f32 {
+    LAYOUT_METRICS.list_width(card_w, wanted)
 }
 
 /// 面板放不下一整行的零头（行，`0.0..1.0`）。

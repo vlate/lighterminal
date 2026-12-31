@@ -7,54 +7,7 @@ use super::*;
 use crate::app::Hover;
 use crate::app::workspace::panes::{DIVIDER, GRIP};
 
-/// 拆分的终端最小的宽度（上下排时为终端区的高度，逻辑像素）：拖动分隔线时不再缩小。
-///
-/// 取自调参：约容纳十个字符或四行，窄到这里已无法正常使用。
-const PANE_MIN: f32 = 80.0;
-
-/// 按份额 `shares`（见 `TermTab::share`）把整块内容区域 `card` 分给各终端；`column` 为真时上下排。
-///
-/// 上下排时分的是标签栏以下的部分，每一块往上多出一截，使 `header_height` 量出的标签栏正好
-/// 盖住这一截，网格从各自那一块的终端区开始。
-pub(crate) fn pane_cards(card: Rect, shares: &[f32], column: bool) -> Vec<Rect> {
-    let n = shares.len().max(1);
-    let gaps = DIVIDER * (n - 1) as f32;
-    let header = if column { header_height(card) } else { 0.0 };
-    let (start, length) = match column {
-        false => (card.x, card.w),
-        true => (card.y + header, card.h - header),
-    };
-    let room = (length - gaps).max(0.0);
-    let total: f32 = shares.iter().sum();
-    let fraction = |s: f32| {
-        if total > 0.0 {
-            s / total
-        } else {
-            1.0 / n as f32
-        }
-    };
-    let mut at = start;
-    (0..n)
-        .map(|i| {
-            let last = i + 1 == n;
-            let size = match last {
-                true => (start + length - at).max(0.0),
-                false => (room * fraction(shares.get(i).copied().unwrap_or(1.0))).floor(),
-            };
-            let rect = match column {
-                false => Rect::new(at, card.y, size, card.h),
-                true if i == 0 => Rect::new(card.x, card.y, card.w, size + header),
-                true => {
-                    // 下面几块离窗口顶栏远，标签栏是 `HEADER` 高；离得近时两种算法都取顶栏的高度。
-                    let lift = header_height(Rect::new(card.x, at - HEADER, card.w, 0.0));
-                    Rect::new(card.x, at - lift, card.w, size + lift)
-                }
-            };
-            at += size + DIVIDER;
-            rect
-        })
-        .collect()
-}
+use winc_terminal::layout::PANE_MIN;
 
 impl App {
     /// 当前标签各终端之间的分隔线；没有拆分时为空。

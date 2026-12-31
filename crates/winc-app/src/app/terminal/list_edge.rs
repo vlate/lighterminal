@@ -6,24 +6,6 @@ use super::*;
 use crate::app::Hover;
 use crate::app::workspace::panes::GRIP;
 
-/// 没有拖过时列表的最大宽度（逻辑像素）：约容纳 8 个汉字和关闭按钮。
-const LIST_DEFAULT: f32 = 144.0;
-/// 拖动时列表的最小宽度（逻辑像素），与横向标签被挤窄时相同。
-const LIST_MIN: f32 = strip::TAB_SQUEEZED;
-
-/// 一栏宽 `card_w` 时竖向列表的宽度，`wanted` 是拖出的宽度，0 表示没有拖过。
-///
-/// 没有拖过时取一栏的三分之一，至多 [`LIST_DEFAULT`]。拖过的宽度不小于 [`LIST_MIN`]，并给终端
-/// 内容留出右侧面板的最小宽度 [`MIN_WIDTH`]。一栏太窄时上下限都不越过默认宽度，终端内容仍然可见。
-pub(crate) fn list_width(card_w: f32, wanted: f32) -> f32 {
-    let default = (card_w / 3.0).min(LIST_DEFAULT).floor();
-    if wanted <= 0.0 {
-        return default;
-    }
-    let most = (card_w - MIN_WIDTH).max(default);
-    wanted.clamp(default.min(LIST_MIN), most).floor()
-}
-
 impl App {
     /// 一栏在 `card` 时竖向列表的区域，不看这一栏是否为编辑器终端。不显示列表时为 `None`。
     pub(super) fn vertical_list_in(&self, card: Rect) -> Option<Rect> {

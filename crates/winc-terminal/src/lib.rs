@@ -1,7 +1,11 @@
 //! 两个桌面应用共享的终端交互状态与纯终端逻辑。
 
+pub mod blocks;
+pub mod cursor;
 pub mod layout;
+pub mod locate;
 pub mod selection;
+pub mod shells;
 pub mod text;
 pub mod viewport;
 

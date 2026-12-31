@@ -404,7 +404,7 @@ fn scan(rows: &[&Line], root: Option<&Path>, cwd: Option<&Path>) -> Vec<Found> {
         }
         for found in locations(line, false) {
             let Some(number) = found.line else { continue };
-            let Some(path) = found.resolve(root, cwd) else {
+            let Some(path) = super::locate::resolve_location(&found, root, cwd) else {
                 continue;
             };
             let (before, after) = (
