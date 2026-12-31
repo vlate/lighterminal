@@ -7,3 +7,5 @@ docs/
 .devin/
 .claude/
 .codex/
+# WorkBuddy 项目数据
+.workbuddy/
