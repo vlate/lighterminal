@@ -1,5 +1,18 @@
 //! Terminal grid selection state and boundary calculations.
 
+use winc_pty::protocol::{Attrs, Line};
+
+use super::text::{cell_chars, cells_text};
+
+/// Read-only access to terminal lines needed for selection operations.
+pub trait SelectionSource {
+    /// Returns a cached or on-screen line by its absolute number.
+    fn line(&self, line: u64) -> Option<&Line>;
+
+    /// Returns the first line still available in scrollback.
+    fn history_start(&self) -> u64;
+}
+
 /// 终端网格中的位置：绝对行号和显示列。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default)]
 pub struct Point {
@@ -109,6 +122,180 @@ pub fn char_boundary(
         Some((_, end)) => end,
         None => at.round() as usize,
     }
+}
+
+/// Returns the display-cell range of the character at `col`, if present.
+pub fn char_span(
+    source: &impl SelectionSource,
+    line: u64,
+    col: usize,
+) -> Option<(usize, usize)> {
+    let row = source.line(line)?;
+    let cells = cell_chars(&row.text);
+    let &(start, width, _) = cells.iter().find(|&&(start, width, _)| col < start + width)?;
+    Some((start, start + width))
+}
+
+/// Returns the word around `point`, extending across adjacent soft-wrapped rows.
+pub fn word_at(source: &impl SelectionSource, point: Point) -> Option<(Point, Point)> {
+    const WRAP_ROWS: u64 = 1024;
+
+    let line = source.line(point.line)?;
+    let cells = cell_chars(&line.text);
+    let at = cells.iter().position(|&(col, width, _)| point.col < col + width)?;
+    if !is_word(cells[at].2) {
+        return None;
+    }
+    let mut start = at;
+    while start > 0 && is_word(cells[start - 1].2) {
+        start -= 1;
+    }
+    let mut end = at;
+    while end + 1 < cells.len() && is_word(cells[end + 1].2) {
+        end += 1;
+    }
+    let mut from = Point {
+        line: point.line,
+        col: cells[start].0,
+    };
+    let (col, width, _) = cells[end];
+    let mut to = Point {
+        line: point.line,
+        col: col + width,
+    };
+    let mut reached = start == 0;
+    while reached && from.line > source.history_start() && point.line - from.line < WRAP_ROWS {
+        let Some(above) = source.line(from.line - 1).filter(|line| line.wrapped) else {
+            break;
+        };
+        let cells = cell_chars(&above.text);
+        let word = cells
+            .iter()
+            .rev()
+            .take_while(|cell| is_word(cell.2))
+            .count();
+        if word == 0 {
+            break;
+        }
+        from = Point {
+            line: from.line - 1,
+            col: cells[cells.len() - word].0,
+        };
+        reached = word == cells.len();
+    }
+    let mut row = line;
+    let mut reached = end + 1 == cells.len();
+    while reached && row.wrapped && to.line - point.line < WRAP_ROWS {
+        let Some(below) = source.line(to.line + 1) else {
+            break;
+        };
+        let cells = cell_chars(&below.text);
+        let word = cells.iter().take_while(|cell| is_word(cell.2)).count();
+        if word == 0 {
+            break;
+        }
+        let (col, width, _) = cells[word - 1];
+        to = Point {
+            line: to.line + 1,
+            col: col + width,
+        };
+        reached = word == cells.len();
+        row = below;
+    }
+    Some((from, to))
+}
+
+/// Returns the first and last rows joined to `line` by soft wrapping.
+pub fn logical_rows(source: &impl SelectionSource, line: u64) -> (u64, u64) {
+    const WRAP_ROWS: u64 = 1024;
+
+    let wraps = |line| source.line(line).is_some_and(|row| row.wrapped);
+    let mut first = line;
+    while first > source.history_start() && line - first < WRAP_ROWS && wraps(first - 1) {
+        first -= 1;
+    }
+    let mut last = line;
+    while last - line < WRAP_ROWS && wraps(last) && source.line(last + 1).is_some() {
+        last += 1;
+    }
+    (first, last)
+}
+
+/// Extracts selected text, optionally skipping lines that are not cached.
+///
+/// Soft-wrapped rows are joined; other rows are trimmed and separated by newlines.
+///
+/// # Errors
+///
+/// Returns the half-open range of missing rows when `lossy` is false and selected history is not
+/// cached.
+pub fn selected_text(
+    range: Option<(Point, Point)>,
+    source: &impl SelectionSource,
+    lossy: bool,
+) -> Result<Option<String>, (u64, u64)> {
+    let Some((mut from, to)) = range else {
+        return Ok(None);
+    };
+    let history_start = source.history_start();
+    if to.line < history_start || from > to {
+        return Ok(None);
+    }
+    if from.line < history_start {
+        from = Point {
+            line: history_start,
+            col: 0,
+        };
+    }
+    if !lossy {
+        let mut missing = (from.line..=to.line).filter(|&line| source.line(line).is_none());
+        if let Some(first) = missing.next() {
+            let last = missing.next_back().unwrap_or(first);
+            return Err((first, last + 1));
+        }
+    }
+    let mut text = String::new();
+    for line_number in from.line..=to.line {
+        let Some(line) = source.line(line_number) else {
+            continue;
+        };
+        let start = if line_number == from.line {
+            from.col
+        } else {
+            0
+        };
+        let end = if line_number == to.line {
+            to.col
+        } else {
+            usize::MAX
+        };
+        let part = cells_text(line, start, end);
+        if line.wrapped && line_number != to.line {
+            let filler = line
+                .runs
+                .last()
+                .is_some_and(|run| run.style.attrs.has(Attrs::FILLER));
+            text.push_str(if filler {
+                part.strip_suffix(' ').unwrap_or(&part)
+            } else {
+                &part
+            });
+        } else {
+            text.push_str(part.trim_end_matches(' '));
+            if line_number != to.line {
+                text.push('\n');
+            }
+        }
+    }
+    Ok(Some(text))
+}
+
+fn is_word(character: char) -> bool {
+    character.is_alphanumeric()
+        || matches!(
+            character,
+            '/' | '.' | '-' | '_' | '~' | ':' | '@' | '%' | '+' | '=' | '#'
+        )
 }
 
 #[cfg(test)]

@@ -2,6 +2,7 @@
 
 pub mod layout;
 pub mod selection;
+pub mod text;
 pub mod viewport;
 
 pub use layout::{DisplayFold, DisplayLayout, PreviewState, ViewRow};
