@@ -1,7 +1,8 @@
 //! Pure helpers for terminal command blocks: duration formatting and rerunning a
 //! command line through the shell.
 
-use winc_pty::input::{self, Modes};
+use winc_pty::input;
+use winc_pty::protocol::Modes;
 
 /// Returns the bytes to send to the shell to rerun `text`.
 ///

@@ -70,7 +70,11 @@ fn program_name(command: &str) -> String {
 }
 
 /// Returns available Unix shells from `/etc/shells` and the login shell.
-pub fn unix_shells(list: &str, login: Option<&str>, exists: impl Fn(&str) -> bool) -> Vec<ShellChoice> {
+pub fn unix_shells(
+    list: &str,
+    login: Option<&str>,
+    exists: impl Fn(&str) -> bool,
+) -> Vec<ShellChoice> {
     let listed = list
         .lines()
         .map(str::trim)

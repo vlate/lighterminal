@@ -97,7 +97,8 @@ impl Metrics {
                     false => Rect::new(at, card.y, size, card.h),
                     true if i == 0 => Rect::new(card.x, card.y, card.w, size + header),
                     true => {
-                        let lift = self.header_height(Rect::new(card.x, at - self.header, card.w, 0.0));
+                        let lift =
+                            self.header_height(Rect::new(card.x, at - self.header, card.w, 0.0));
                         Rect::new(card.x, at - lift, card.w, size + lift)
                     }
                 };

@@ -500,7 +500,9 @@ impl App {
             }
             for found in locations(line, false) {
                 let Some(line_no) = found.line else { continue };
-                let Some(path) = super::locate::resolve_location(&found, root.as_deref(), cwd.as_deref()) else {
+                let Some(path) =
+                    super::locate::resolve_location(&found, root.as_deref(), cwd.as_deref())
+                else {
                     continue;
                 };
                 // 同一个位置报多次（rustc 的 `-->` 加上下面的注释）只算一处。
