@@ -3592,6 +3592,9 @@ dependencies = [
 [[package]]
 name = "winc-terminal"
 version = "0.0.0"
+dependencies = [
+ "winc-pty",
+]
 
 [[package]]
 name = "winc-theme"

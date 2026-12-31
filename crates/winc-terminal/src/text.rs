@@ -43,8 +43,11 @@ pub fn cells_text(line: &Line, start: usize, end: usize) -> String {
 
 /// Returns the searchable text of a line, excluding a filler cell used for soft wrapping.
 pub fn logical_text(line: &Line) -> &str {
-    let filler =
-        line.wrapped && line.runs.last().is_some_and(|run| run.style.attrs.has(Attrs::FILLER));
+    let filler = line.wrapped
+        && line
+            .runs
+            .last()
+            .is_some_and(|run| run.style.attrs.has(Attrs::FILLER));
     if filler {
         line.text.strip_suffix(' ').unwrap_or(&line.text)
     } else {

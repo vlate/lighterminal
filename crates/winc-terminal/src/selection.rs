@@ -125,14 +125,12 @@ pub fn char_boundary(
 }
 
 /// Returns the display-cell range of the character at `col`, if present.
-pub fn char_span(
-    source: &impl SelectionSource,
-    line: u64,
-    col: usize,
-) -> Option<(usize, usize)> {
+pub fn char_span(source: &impl SelectionSource, line: u64, col: usize) -> Option<(usize, usize)> {
     let row = source.line(line)?;
     let cells = cell_chars(&row.text);
-    let &(start, width, _) = cells.iter().find(|&&(start, width, _)| col < start + width)?;
+    let &(start, width, _) = cells
+        .iter()
+        .find(|&&(start, width, _)| col < start + width)?;
     Some((start, start + width))
 }
 
@@ -142,7 +140,9 @@ pub fn word_at(source: &impl SelectionSource, point: Point) -> Option<(Point, Po
 
     let line = source.line(point.line)?;
     let cells = cell_chars(&line.text);
-    let at = cells.iter().position(|&(col, width, _)| point.col < col + width)?;
+    let at = cells
+        .iter()
+        .position(|&(col, width, _)| point.col < col + width)?;
     if !is_word(cells[at].2) {
         return None;
     }
