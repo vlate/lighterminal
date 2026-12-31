@@ -147,12 +147,16 @@ pub fn url_across(rows: &[&Line], row: usize, col: usize) -> Option<(usize, usiz
     let inside =
         |&(at, start, end): &(usize, usize, usize)| at == row && (start..end).contains(&col);
     scan_urls(&text).into_iter().find_map(|(start, end, url)| {
-        places[start..end].iter().any(inside).then(|| {
-            let mut cells = places[start..end].iter().filter(|place| place.0 == row);
-            let first = cells.next()?;
-            let last = cells.next_back().unwrap_or(first);
-            (first.1, last.2, url)
-        })
+        places[start..end]
+            .iter()
+            .any(inside)
+            .then_some(())
+            .and_then(|()| {
+                let mut cells = places[start..end].iter().filter(|place| place.0 == row);
+                let first = cells.next()?;
+                let last = cells.next_back().unwrap_or(first);
+                Some((first.1, last.2, url))
+            })
     })
 }
 
