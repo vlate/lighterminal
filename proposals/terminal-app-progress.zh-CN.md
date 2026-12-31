@@ -1,0 +1,85 @@
+# `lighterminal` 独立 Terminal 应用：工作进度与已确定计划
+
+记录日期：2027-01-01
+工作分支：`feat/terminal-only-app`（`dev` 为原基线，未被改写）
+暂停位置：**A1 完成、A2 开始前**
+
+## 已确定的执行路线与环境
+
+- 路线：**C → A 组合**。先完成边界耦合分析与云端绿色基线（C），再按阶段把终端逻辑
+  增量下沉到 `winc-terminal`，每阶段让原 Winc 应用先行接入共享层并通过测试（A）。
+  不采用「另写一套简化独立终端 UI」的路线，避免与原终端不同源。
+- 目标平台：**Windows x64 便携包**，构建命令需同时指定 `-p lighterminal -p winc-pty`，
+  便携包必须包含同目标的 `winc-pty.exe`。
+- 云端验证环境：GitHub Codespace `musical-barnacle-rrxxp6wqq9wfwxvr`
+  （`vlate/lighterminal`），Rust 1.99.1 在 `~/.cargo/bin`。
+- 协作流程：本地编辑代码 → 提交并推送 GitHub → 云端 `git fetch origin` 后
+  `git reset --hard origin/feat/terminal-only-app` → 云端执行构建/测试/clippy。
+  Codespace 内的 `gh` 未登录、不能直接 push；云端 `git reset` 前必须先 `git fetch`，
+  否则会回退到旧的远端跟踪引用。
+- 本地 Git 身份：`vlate <37984211+vlate@users.noreply.github.com>`；`.workbuddy/` 已加入
+  `.gitignore`，不纳入版本库。
+
+## 关联文档
+
+- [`terminal-app-extraction-plan.zh-CN.md`](terminal-app-extraction-plan.zh-CN.md)：总体目标、
+  现状、验收标准与风险（issue #2 的实施方案）。
+- [`terminal-boundary-analysis.zh-CN.md`](terminal-boundary-analysis.zh-CN.md)：C 阶段产出的
+  耦合清单（约 2.01 万行终端代码、33 个 `App` 字段、94+40 个外部方法）、`RenderCtx` /
+  `TerminalHost` 草案与 A1→C3 迁移阶段表。
+
+## 已完成进度
+
+### C 阶段：边界分析与云端基线（已完成）
+
+- GitHub 设备流授权恢复（`repo` + `codespace` scope），连接 Codespace 并确认 Rust 1.99.1。
+- 云端基线：`winc-terminal` 7 项、`winc-layout terminal_only_tests` 2 项、
+  `winc-app --lib terminal` 79 项通过；修复 `winc-terminal/src/text.rs`、
+  `selection.rs` 格式违规（`cd6263415`）。
+- 新增 `proposals/terminal-boundary-analysis.zh-CN.md`（`94d369d1d`）。
+
+### A1 阶段：纯逻辑下沉 `winc-terminal`（已完成）
+
+新增共享模块（`crates/winc-terminal/src/`）：
+
+- `blocks.rs`：`format_duration`、`rerun_bytes`（含单元测试）。
+- `cursor.rs`：`CursorPreference` 与 `resolve`。
+- `locate.rs` + `locate/tests.rs`：`Location`、`locations`、`url_across`、`position`、
+  `resolve_location`（路径换算以回调注入，宿主仍负责 `reported_path` 与 WSL）。
+- `shells.rs`：`ShellChoice`、`command_words`、Unix/Windows 本机与远端 shell 候选发现；
+  本机环境探测（`detect()`）与菜单交互留在 `winc-app`。
+- `layout.rs`：新增 `Metrics`（宿主主题几何参数）、`pane_cards`、`list_width`、
+  `fit_tabs`、`fit_named_tabs`、`tabs_narrowed` 与共享尺寸常量（含单元测试）。
+- `lib.rs`、`Cargo.toml`：公开新模块，增加 `cpui-render` 依赖并更新 `Cargo.lock`。
+
+`winc-app` 对应模块（`app/terminal/` 下 `blocks.rs`、`cursor.rs`、`locate.rs`、
+`shells.rs`、`split.rs`、`strip.rs`、`list_edge.rs`、`problems.rs`、`terminal.rs`）
+改为委托共享层；保留 `App` 宿主路径换算、本机环境探测与 UI 交互。
+
+云端验证（提交 `c5647f211`）：
+
+```bash
+cargo fmt --all --check                                              # 通过
+cargo test --locked -p winc-terminal --lib                          # 11 项通过
+cargo test --locked -p winc-app --lib terminal                      # 78 项通过
+cargo clippy --locked -p winc-terminal -p winc-app --all-targets -- -D warnings  # 通过
+```
+
+## 已确定的工作计划（待执行）
+
+每阶段完成后统一在云端执行上述 4 条验证命令，并确保原应用终端功能不回归。
+
+| 阶段 | 状态 | 内容 |
+| --- | --- | --- |
+| C | 已完成 | 边界耦合清单、宿主接口草案、云端绿色基线 |
+| A1 | 已完成 | 标签/分栏/列表几何、位置识别、shell 解析、时长/重跑/光标纯逻辑下沉 |
+| A2 | 待开始 | `find.rs` 的 `winc_editor::TextSearch` 下沉为共享文字搜索工具 |
+| A3 | 待开始 | `images.rs` 的 OSC 52 图片解码从 `winc_preview::image` 移出 |
+| B1 | 待开始 | 输入与剪贴板（`keys.rs`、`pointer.rs`、`paste.rs`、`local_paste.rs`）+ `TerminalHost` 宿主接口 |
+| B2 | 待开始 | 绘制层（`view/terminal/grid.rs`、`list.rs`、`tabs.rs`、`powerline.rs`）+ `RenderCtx` |
+| B3 | 待开始 | 面板状态机（`terminal.rs` `TerminalPanel`、`groups.rs`、`docks.rs`、`area.rs`、`session.rs`） |
+| C1 | 待开始 | `helper.rs` 启动流程（WSL 分支改为注入回调）、`python.rs` |
+| C2 | 待开始 | `crates/lighterminal` 改为最小宿主：窗口、事件循环、主题/字体、隔离配置 |
+| C3 | 待开始 | 依赖裁剪并验证二进制不再含编辑器/Git/LSP/预览代码；Windows x64 便携包含 `winc-pty.exe` |
+
+暂停前未开始任何 A2 改动，当前分支工作区干净，随时可从 A2 继续。

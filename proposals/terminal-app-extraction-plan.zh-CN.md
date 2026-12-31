@@ -2,6 +2,9 @@
 
 跟踪 issue：[#2](https://github.com/vlate/lighterminal/issues/2)
 
+> 最新进度与已确定执行路线见 [`terminal-app-progress.zh-CN.md`](terminal-app-progress.zh-CN.md)
+> 与 [`terminal-boundary-analysis.zh-CN.md`](terminal-boundary-analysis.zh-CN.md)。
+
 ## 目标
 
 在保留原应用完整功能的同时，提取一个独立的 Terminal 应用。两者沿用现有窗口、
