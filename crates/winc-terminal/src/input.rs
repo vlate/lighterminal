@@ -357,7 +357,10 @@ mod tests {
             &mut out
         ));
         assert_eq!(out, vec![0x01]);
-        // 其他平台上带 ⌘ 的箭头不编码。
-        assert_eq!(encode(KeyInput::Named(Named::Left), super_, modes), None);
+        // 其他平台上不按 ⌘ 规则拦截，方向键照常编码。
+        assert_eq!(
+            encode(KeyInput::Named(Named::Left), super_, modes),
+            Some(b"\x1b[D".to_vec())
+        );
     }
 }
