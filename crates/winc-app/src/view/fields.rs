@@ -287,8 +287,9 @@ pub(crate) fn draw_area_field(
 
 /// 绘制多行输入框的光标：复用共享的闪烁与绘制逻辑，仍以宿主状态为准。
 fn draw_field_caret(app: &App, frame: &mut Frame<'_>, _p: &Palette, x: f32, row: Rect, clip: Rect) {
-    let mut ctx = field_ctx(app, true);
-    shared_draw_field_caret(&mut ctx, frame, x, row, clip);
+    let ctx = field_ctx(app, true);
+    let mut note_blink = |rect| app.note_blink_rect(rect);
+    shared_draw_field_caret(&ctx, frame, x, row, clip, &mut note_blink);
 }
 
 use winc_terminal::field::{
@@ -308,7 +309,6 @@ fn field_ctx(app: &App, focused: bool) -> FieldCtx<'_> {
         preedit,
         preedit_cursor: app.preedit_cursor(preedit),
         caret_visible: app.blink.visible,
-        note_blink: &mut |rect| app.note_blink_rect(rect),
     }
 }
 
@@ -326,8 +326,18 @@ pub(super) fn draw_bar_field(
     placeholder: &str,
     focused: bool,
 ) -> Option<Rect> {
-    let mut ctx = field_ctx(app, focused);
-    draw_single_line(&mut ctx, frame, area, field, placeholder, focused, true)
+    let ctx = field_ctx(app, focused);
+    let mut note_blink = |rect| app.note_blink_rect(rect);
+    draw_single_line(
+        &ctx,
+        frame,
+        area,
+        field,
+        placeholder,
+        focused,
+        true,
+        &mut note_blink,
+    )
 }
 
 /// 绘制表单中的一个单行输入框：选区、文本、输入法组字和光标。
@@ -342,6 +352,16 @@ pub(super) fn draw_form_field(
     placeholder: &str,
     focused: bool,
 ) -> Option<Rect> {
-    let mut ctx = field_ctx(app, focused);
-    draw_single_line(&mut ctx, frame, area, field, placeholder, focused, false)
+    let ctx = field_ctx(app, focused);
+    let mut note_blink = |rect| app.note_blink_rect(rect);
+    draw_single_line(
+        &ctx,
+        frame,
+        area,
+        field,
+        placeholder,
+        focused,
+        false,
+        &mut note_blink,
+    )
 }

@@ -23,8 +23,6 @@ pub struct FieldCtx<'a> {
     pub preedit_cursor: Option<usize>,
     /// 光标当前是否处于闪烁的可见阶段。
     pub caret_visible: bool,
-    /// 登记参与闪烁的光标矩形，供宿主安排局部重绘。
-    pub note_blink: &'a mut dyn FnMut(Rect),
 }
 
 /// 从 `x` 起绘制 `count` 个圆点，返回末尾的横坐标。
@@ -50,15 +48,16 @@ pub fn tabs_as_spaces(text: &str) -> std::borrow::Cow<'_, str> {
 ///
 /// `x` 是字素边界的横坐标，光标以该边界为中线：两侧的字形都不被光标遮住。
 pub fn draw_field_caret(
-    ctx: &mut FieldCtx<'_>,
+    ctx: &FieldCtx<'_>,
     frame: &mut Frame<'_>,
     x: f32,
     row: Rect,
     clip: Rect,
+    note_blink: &mut dyn FnMut(Rect),
 ) {
     let x = (x - CARET_W / 2.0).min(clip.right() - CARET_W);
     let rect = Rect::new(x, row.y + (row.h - 16.0) / 2.0, CARET_W, 16.0);
-    (ctx.note_blink)(rect.intersect(clip));
+    note_blink(rect.intersect(clip));
     if ctx.caret_visible {
         frame.rect_clipped(rect, 0.0, ctx.text.palette.caret, clip);
     }
@@ -69,13 +68,14 @@ pub fn draw_field_caret(
 /// 文本比 `area` 宽时横向滚动，使光标始终可见。`dim_unfocused` 为真时，失去焦点后文字变淡并
 /// 保留非活动选区；有焦点时返回光标的矩形，供输入法候选框定位。
 pub fn draw_single_line(
-    ctx: &mut FieldCtx<'_>,
+    ctx: &FieldCtx<'_>,
     frame: &mut Frame<'_>,
     area: Rect,
     field: &mut TextField,
     placeholder: &str,
     focused: bool,
     dim_unfocused: bool,
+    note_blink: &mut dyn FnMut(Rect),
 ) -> Option<Rect> {
     let p = ctx.text.palette;
     let ui = ctx.text.ui;
@@ -159,7 +159,14 @@ pub fn draw_single_line(
 
         // 没有文本时，光标绘制在占位文本左侧，不覆盖占位文本的第一个字符。
         if focused {
-            draw_field_caret(ctx, frame, area.x - 3.0, area, area.inset(-3.0, 0.0));
+            draw_field_caret(
+                ctx,
+                frame,
+                area.x - 3.0,
+                area,
+                area.inset(-3.0, 0.0),
+                note_blink,
+            );
         }
 
         return focused.then(|| caret_rect(area.x));
@@ -219,7 +226,7 @@ pub fn draw_single_line(
 
     // 有选区时不显示光标，选区本身已指示位置。
     if let Some(caret) = caret.filter(|_| focused && from == to) {
-        draw_field_caret(ctx, frame, caret, area, area.inset(-3.0, 0.0));
+        draw_field_caret(ctx, frame, caret, area, area.inset(-3.0, 0.0), note_blink);
     }
 
     focused.then(|| caret_rect(caret.unwrap_or(x)))
