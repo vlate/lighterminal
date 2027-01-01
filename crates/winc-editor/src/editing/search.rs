@@ -28,14 +28,9 @@ const MAX_REPLACE_ALL: usize = 1_000_000;
 /// 相邻检查点之间的匹配数，使窗口能覆盖两个检查点之间的匹配。
 const CHECKPOINT_INTERVAL: usize = MAX_MATCHES / 2;
 /// 续查时单次查找的时间上限（毫秒）。
-///
-/// 取自调参：限制一次调用阻塞界面的时间。
-pub const SLICE: Duration = Duration::from_millis(8);
+pub use winc_search::SLICE;
 /// 查询、选项或内容变化后第一次查找的时间上限（毫秒）。
-///
-/// 这一次夹在按键与出帧之间：加上绘制不超过 120 Hz 下半个刷新间隔（约 4 ms），没查完的部分
-/// 在之后的帧里按 [`SLICE`] 继续。
-pub const FIRST_SLICE: Duration = Duration::from_millis(3);
+pub use winc_search::FIRST_SLICE;
 /// 检查一次时钟之间处理的行数（行）。
 ///
 /// 避免每行都读取时钟。

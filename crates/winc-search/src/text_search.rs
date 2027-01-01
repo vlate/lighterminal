@@ -2,8 +2,17 @@
 //! case sensitivity and whole-word matching.
 
 use std::ops::ControlFlow;
+use std::time::Duration;
 
 use crate::matcher::{Matcher, Options};
+
+/// Time slice for the first search after a query or content change (milliseconds).
+///
+/// Fits between a keystroke and the next frame; remaining work continues in [`SLICE`].
+pub const FIRST_SLICE: Duration = Duration::from_millis(3);
+
+/// Time slice for continuing an unfinished search (milliseconds).
+pub const SLICE: Duration = Duration::from_millis(8);
 
 /// Text search that does not depend on an editor document.
 ///

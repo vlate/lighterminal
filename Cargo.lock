@@ -3595,6 +3595,7 @@ version = "0.0.0"
 dependencies = [
  "cpui-render",
  "winc-pty",
+ "winc-search",
 ]
 
 [[package]]
