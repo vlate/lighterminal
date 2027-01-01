@@ -2,71 +2,7 @@
 
 use super::*;
 
-/// 终端面板相对于 `terminal.position` 所指定默认位置的归属。
-#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Dock {
-    /// 停靠在默认位置的面板。
-    #[default]
-    Primary,
-    /// 停靠在默认位置另一侧的面板。
-    Other,
-}
-
-impl Dock {
-    /// 两个停靠面板，按默认面板在前的顺序排列。
-    pub(crate) const ALL: [Self; 2] = [Self::Primary, Self::Other];
-
-    /// 返回另一侧的停靠面板。
-    pub(crate) fn opposite(self) -> Self {
-        match self {
-            Self::Primary => Self::Other,
-            Self::Other => Self::Primary,
-        }
-    }
-}
-
-/// 一个停靠面板的展开状态、最大化状态及其动画。
-#[derive(Default)]
-pub(crate) struct DockState {
-    /// 面板开着。
-    pub open: bool,
-    /// 最大化（⌘⇧↩）：面板铺满编辑区一栏，编辑区和另一侧面板不占地方。随现场保存。
-    pub maximized: bool,
-    /// 出现、收起、换位置的动画。
-    pub motion: Option<PanelMotion>,
-    /// 最大化、还原的过渡：面板在平常的大小和整栏之间伸缩。
-    pub grow: Option<Clock>,
-    /// 上一帧该面板卡片的目标底色；变化时启动 [`Self::theme_fade`] 过渡。
-    pub last_bg: Option<cpui_render::Color>,
-    /// 终端独立配色与窗口主题切换时的底色过渡：`（起始色, 目标色, 时钟）`。
-    pub theme_fade: Option<(cpui_render::Color, cpui_render::Color, Clock)>,
-}
-
-impl DockState {
-    /// 终端面板铺满编辑区一栏的程度：0 是平常的大小，1 是铺满。最大化、还原时随时钟过渡。
-    pub(in crate::app) fn fill(&self) -> f32 {
-        match self.grow {
-            Some(clock) if self.maximized => clock.progress(),
-            Some(clock) => 1.0 - clock.progress(),
-            None if self.maximized => 1.0,
-            None => 0.0,
-        }
-    }
-
-    /// 返回当前帧卡片应使用的底色；正在过渡时按进度插值。
-    pub(crate) fn current_bg(&self, target: cpui_render::Color) -> cpui_render::Color {
-        let Some((from, to, clock)) = self.theme_fade else {
-            return target;
-        };
-        let t = clock.progress();
-        cpui_render::Color {
-            r: from.r + (to.r - from.r) * t,
-            g: from.g + (to.g - from.g) * t,
-            b: from.b + (to.b - from.b) * t,
-            a: from.a + (to.a - from.a) * t,
-        }
-    }
-}
+pub(crate) use winc_terminal::panel::{Dock, DockState};
 
 impl App {
     /// 更新停靠面板 `dock` 的卡片目标底色并返回当前帧用于绘制的插值底色；`target` 为 `None`

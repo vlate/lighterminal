@@ -170,19 +170,7 @@ pub(crate) enum HeaderHit {
     Find(FindPart),
 }
 
-/// 面板出现、收起、换位置的动画（见 [`App::dock_shown`]）。
-///
-/// 动画里面板一直是原来的大小，只是滑出、滑进窗口边上（下面的滑到状态栏后面，右边的滑出
-/// 窗口），不改 shell 的尺寸。
-#[derive(Clone, Copy)]
-pub(crate) struct PanelMotion {
-    /// 开始时露出的比例。
-    from: f32,
-    /// 换位置：前一半在原来的位置收起，后一半在新位置出来。
-    moved: bool,
-    /// 动画的时钟。
-    pub clock: Clock,
-}
+pub(crate) use winc_terminal::panel::PanelMotion;
 
 /// 延后写入指定终端的输入字节，见 [`TerminalPanel::held_input`]。
 struct HeldInput {

@@ -64,33 +64,9 @@ pub(crate) enum GroupDrop {
 }
 
 /// 按份额 `shares` 把面板 `card` 分给各栏；`column` 为真时上下排。每一栏都是完整的一块，
-/// 有自己的标签栏。
+/// 有自己的标签栏；分隔线宽度取工作区的 [`DIVIDER`]。
 pub(crate) fn group_cards(card: Rect, shares: &[f32], column: bool) -> Vec<Rect> {
-    let n = shares.len().max(1);
-    let (start, length) = match column {
-        false => (card.x, card.w),
-        true => (card.y, card.h),
-    };
-    let room = (length - DIVIDER * (n - 1) as f32).max(0.0);
-    let total: f32 = shares.iter().sum();
-    let mut at = start;
-    (0..n)
-        .map(|i| {
-            let size = if i + 1 == n {
-                (start + length - at).max(0.0)
-            } else if total > 0.0 {
-                (room * shares[i] / total).floor()
-            } else {
-                (room / n as f32).floor()
-            };
-            let rect = match column {
-                false => Rect::new(at, card.y, size, card.h),
-                true => Rect::new(card.x, at, card.w, size),
-            };
-            at += size + DIVIDER;
-            rect
-        })
-        .collect()
+    winc_terminal::panel::group_cards(card, shares, column, DIVIDER)
 }
 
 impl TerminalPanel {

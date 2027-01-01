@@ -11,6 +11,7 @@ pub mod images;
 pub mod input;
 pub mod layout;
 pub mod locate;
+pub mod panel;
 pub mod paste;
 pub mod render;
 pub mod selection;
