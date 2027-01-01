@@ -143,8 +143,6 @@ fn bilinear(texel: impl Fn(isize, isize) -> [f32; 4], u: f32, v: f32) -> [f32; 4
     })
 }
 
-/// 图片内容：位图像素，或 SVG 图形（按显示大小现场绘制，任意缩放都保持清晰）。
-
 pub fn decode_bytes(bytes: &[u8]) -> Result<Pixels, String> {
     let format = sniff(bytes).ok_or(winc_i18n::t!("preview-image-format-unknown"))?;
     decode(format, bytes, KEEP_MAX).map(|(pixels, _)| pixels)
@@ -162,6 +160,10 @@ pub fn inflate_zlib(bytes: &[u8], limit: usize) -> Result<Vec<u8>, String> {
 
 /// 解码一张图，长边缩到不超过 `max`（像素，[`KEEP_MAX`] 或 [`FULL`]）；返回缩小后的图和原图的
 /// 大小。
+///
+/// # Errors
+///
+/// 数据损坏、格式不支持或超过像素上限时返回原因。
 pub fn decode(format: &str, bytes: &[u8], max: u32) -> Result<(Pixels, (u32, u32)), String> {
     let pixels = match format {
         "PNG" => return decode_png(bytes, max),
@@ -197,6 +199,10 @@ pub fn sniff(bytes: &[u8]) -> Option<&'static str> {
 }
 
 /// 检查图片尺寸：宽高都不能为 0，且像素数不超过 [`PIXELS_MAX`]。
+///
+/// # Errors
+///
+/// 宽或高为 0、或像素数超过上限时返回原因。
 pub fn check_size(width: u32, height: u32) -> Result<(), String> {
     if width == 0 || height == 0 {
         return Err(winc_i18n::t!("preview-image-empty").to_owned());
@@ -613,6 +619,10 @@ fn decode_webp(bytes: &[u8], max: u32) -> Result<(Pixels, (u32, u32)), String> {
 }
 
 /// 按行缩小 WebP 的解码结果，不另分配整张 RGBA 图。
+///
+/// # Errors
+///
+/// 解码数据损坏或超过 [`PIXELS_MAX`] 时返回原因。
 pub fn shrink_webp(
     pixels: Vec<u8>,
     width: u32,

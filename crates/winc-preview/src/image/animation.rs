@@ -1,6 +1,8 @@
 //! 图片标签中的 GIF 顺序解码与帧合成。
 
-use super::{Cursor, FILE_MAX, KEEP_MAX, Picture, Pixels, Source, kept_size, read, resize};
+use std::io::Cursor;
+
+use super::{FILE_MAX, KEEP_MAX, Picture, Pixels, Source, kept_size, read, resize};
 use gif::{ColorOutput, DecodeOptions, DisposalMethod, Repeat};
 use std::fs::File;
 use std::io::{self, BufReader};

@@ -11,7 +11,7 @@ use std::sync::Arc;
 
 use crate::svg::Drawing;
 
-pub(crate) use winc_image::{FULL, KEEP_MAX, PIXELS_MAX, decode, resample, shrink_webp, sniff};
+pub(crate) use winc_image::{FULL, KEEP_MAX, PIXELS_MAX, decode, kept_size, resample, shrink_webp, sniff};
 pub use winc_image::{Pixels, decode_bytes, inflate_zlib, resize, size_label};
 
 mod animation;
@@ -63,9 +63,8 @@ fn parse_data_url_meta(url: &str) -> Option<(bool, bool, &str)> {
     let is_base64 = parts.any(|p| p.trim().eq_ignore_ascii_case("base64"));
     Some((is_svg, is_base64, payload))
 }
-/// 缩放时启用多线程的像素数下限（像素）。
-///
-/// 源图与目标图像素数的较大者达到该值时，才把缩放分给多个线程；取自调参，避免小图承担线程开销。
+/// 图片内容：位图像素，或 SVG 图形（按显示大小现场绘制，任意缩放都保持清晰）。
+#[derive(Debug, Clone)]
 pub enum Source {
     /// 位图，已解码成 RGBA8。
     Raster(Pixels),
