@@ -23,7 +23,7 @@ use grid::*;
 
 use cpui_render::{Color, Font, Frame, Rect};
 use winc_i18n::t;
-use winc_pty::protocol::{Attrs, Block, Color as TermColor, Line, Modes, Style, Underline};
+use winc_pty::protocol::{Block, Line, Modes};
 use winc_pty::width::cells;
 
 use super::*;
