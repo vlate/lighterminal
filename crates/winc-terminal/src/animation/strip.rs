@@ -12,7 +12,7 @@ pub const THRESHOLD: f32 = 4.0;
 pub const OUTSIDE: f32 = 8.0;
 
 /// 刚关闭的标签：内容在原位淡出，之后宽度收起。
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 pub struct Ghost {
     /// 画在第几个标签前面（关掉前它的位置）。
     pub at: usize,
