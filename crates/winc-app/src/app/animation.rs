@@ -10,8 +10,8 @@ use std::time::{Duration, Instant};
 
 use super::*;
 
-pub(super) use winc_terminal::animation::{EXIT_FADE, TAB_SLIDE, ease_out, stage};
 pub use winc_terminal::animation::{Clock, MODULE_FADE, Presence, reveal};
+pub(super) use winc_terminal::animation::{EXIT_FADE, TAB_SLIDE, ease_out, stage};
 
 /// 侧栏展开、收起的动画时长（取自调参）。
 pub(super) const SIDEBAR_ANIMATION: Duration = Duration::from_millis(200);
@@ -697,4 +697,3 @@ pub(crate) struct Motions {
     /// 主光标从上一位置滑到新位置的动画。
     pub(crate) caret_motion: Option<caret::CaretMotion>,
 }
-
