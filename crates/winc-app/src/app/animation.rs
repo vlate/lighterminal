@@ -10,8 +10,9 @@ use std::time::{Duration, Instant};
 
 use super::*;
 
-pub use winc_terminal::animation::{Clock, MODULE_FADE, Presence, reveal};
-pub(super) use winc_terminal::animation::{EXIT_FADE, TAB_SLIDE, ease_out, stage};
+pub use winc_terminal::animation::{
+    Clock, EXIT_FADE, MODULE_FADE, Presence, TAB_SLIDE, ease_out, reveal, stage,
+};
 
 /// 侧栏展开、收起的动画时长（取自调参）。
 pub(super) const SIDEBAR_ANIMATION: Duration = Duration::from_millis(200);

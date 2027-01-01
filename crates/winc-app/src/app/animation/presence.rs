@@ -78,18 +78,18 @@ impl App {
         let browser = self.browser_page().is_some();
         let run_file = self.may_run_active_file();
         let fx = &self.motion.module_fx;
-        let changed = fx.commit_tab.shown != commit
-            || fx.terminal.shown != terminal
-            || fx.remote.shown != remote
-            || fx.other_terminal.shown != other_terminal
-            || fx.git_panel.shown != git_panel
-            || fx.debug.shown != debug
-            || fx.git.shown != git
-            || fx.lsp.shown != lsp
-            || fx.branch.shown != branch
-            || fx.preview.shown != preview
-            || fx.browser.shown != browser
-            || fx.run_file.shown != run_file;
+        let changed = fx.commit_tab.shown() != commit
+            || fx.terminal.shown() != terminal
+            || fx.remote.shown() != remote
+            || fx.other_terminal.shown() != other_terminal
+            || fx.git_panel.shown() != git_panel
+            || fx.debug.shown() != debug
+            || fx.git.shown() != git
+            || fx.lsp.shown() != lsp
+            || fx.branch.shown() != branch
+            || fx.preview.shown() != preview
+            || fx.browser.shown() != browser
+            || fx.run_file.shown() != run_file;
         // 同一帧变了的几样（开关 Git 模块时「提交」一段和分支名）共用一个时钟。
         let primed = std::mem::replace(&mut self.motion.module_fx.primed, true);
         let clock = if primed && changed {

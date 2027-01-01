@@ -191,6 +191,11 @@ impl Presence {
         self.shown != present
     }
 
+    /// 上一帧是否显示。
+    pub fn shown(&self) -> bool {
+        self.shown
+    }
+
     /// 是否正在出现或消失。
     pub fn moving(&self) -> bool {
         self.motion.is_some()
