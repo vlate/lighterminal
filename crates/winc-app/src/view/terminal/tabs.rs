@@ -128,8 +128,10 @@ fn draw_horizontal(
     let mut rename = app.terminal.rename.take();
     let mut caret = None;
     let strip = &app.terminal.strip;
+    let scroll = strip.scroll;
+    let max_scroll = strip.max_scroll;
     let mut hits = Vec::new();
-    let mut x = left - scroll;
+    let mut x = strip.start;
     let mut lifted = None;
     // 每个位置先绘制在该处关闭的标签（内容淡出后宽度收起），再绘制该处的标签：新建的标签从零宽
     // 展开，内容随后淡入；拖动中的标签最后绘制，位于其他标签之上。

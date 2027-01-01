@@ -13,7 +13,7 @@ use crate::field::TextField;
 use winc_terminal::animation::strip::Drag;
 pub(crate) use winc_terminal::animation::strip::{Ghost, OUTSIDE, Strip, THRESHOLD};
 pub(crate) use winc_terminal::layout::{
-    LIST_GAP, TAB_GAP, TAB_SQUEEZED, TAB_STANDARD, fit_named_tabs, tabs_narrowed,
+    LIST_GAP, TAB_GAP, TAB_SQUEEZED, TAB_STANDARD, tabs_narrowed,
 };
 
 impl App {
