@@ -11,9 +11,9 @@ use std::sync::Arc;
 
 use crate::svg::Drawing;
 
-pub(crate) use winc_image::{
-    FULL, KEEP_MAX, PIXELS_MAX, decode, kept_size, resample, shrink_webp, sniff,
-};
+pub(crate) use winc_image::{FULL, KEEP_MAX, PIXELS_MAX, decode, kept_size, resample, sniff};
+#[cfg(test)]
+pub(crate) use winc_image::shrink_webp;
 pub use winc_image::{Pixels, decode_bytes, inflate_zlib, resize, size_label};
 
 mod animation;
