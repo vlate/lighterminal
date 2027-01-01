@@ -1276,16 +1276,7 @@ fn draw_tab_label(
     text_x: f32,
     color: Color,
 ) {
-    let text_w = rect.w - text_x - workspace::top_bar::TAB_TAIL;
-    let text = Rect::new(rect.x + text_x, rect.y, text_w.max(0.0), TAB_H);
-    // 路径的两端都有用；命令和进程名从头读，开头足以辨认。
-    let label = if label.contains(['/', '\\']) {
-        ellipsize(frame, label, app.fonts.ui, text.w)
-    } else {
-        truncate_end(frame, label, app.fonts.ui, text.w)
-    };
-    let clip = text.intersect(clip);
-    ui_text(frame, app, text.x, text, &label, color, clip);
+    winc_terminal::render::draw_tab_label(&ui_ctx(app), frame, rect, clip, label, text_x, color);
 }
 
 /// 终端结束时的说明和颜色：shell 退出了、伪终端断开了、或者辅助进程退出了；还能用时为 `None`。

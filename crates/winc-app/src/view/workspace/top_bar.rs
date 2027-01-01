@@ -59,8 +59,9 @@ struct TabLabel {
     elided: bool,
 }
 
-/// 标签文本右侧到标签右沿的宽度（逻辑像素）：文本后的间隔 6、关闭按钮 16、右内边距 6。
-pub(in crate::view) const TAB_TAIL: f32 = 6.0 + 16.0 + 6.0;
+pub(in crate::view) use winc_terminal::render::{
+    TAB_TAIL, draw_tab_close, draw_tab_fill, tab_close,
+};
 
 /// 标签中除文本以外的部分的宽度（逻辑像素）：左内边距 10、文件图标、间隔 7，以及 [`TAB_TAIL`]。
 const TAB_CHROME: f32 = 10.0 + icons::FILE_WIDTH + 7.0 + TAB_TAIL;
@@ -712,48 +713,6 @@ pub(in crate::view) fn file_name_color(
 ) -> Color {
     let change = doc.path.as_deref().and_then(|path| app.git.change_of(path));
     change.map_or(plain, |change| git_color(&app.palette, change))
-}
-
-/// 标签的底（编辑区和终端面板的标签共用），都不带边：当前的是一块实底，颜色由主题定，带一点
-/// 强调色；悬停只铺浅色。
-///
-/// 选中与悬停的区分依靠实底与浅色，而非两种相近的灰色。
-pub(in crate::view) fn draw_tab_fill(
-    frame: &mut Frame<'_>,
-    p: &Palette,
-    tab: Rect,
-    active: bool,
-    hovered: bool,
-    clip: Rect,
-) {
-    if active {
-        frame.rect_clipped(tab, RADIUS_TAB, p.tab_fill, clip);
-    } else if hovered {
-        frame.rect_clipped(tab, RADIUS_TAB, p.hover, clip);
-    }
-}
-
-/// 标签的关闭按钮：固定在标签右端，所有标签的关闭按钮位置一致。
-pub(in crate::view) fn tab_close(tab: Rect) -> Rect {
-    let y = tab.y + (tab.h - 16.0) / 2.0;
-    Rect::new(tab.right() - 6.0 - 16.0, y, 16.0, 16.0)
-}
-
-/// 绘制关闭按钮；`on` 为真（鼠标在按钮上）时垫一个圆底。
-///
-/// 按钮的圆形直径为 16 逻辑像素，比其他按钮小，与标签的胶囊形状协调。
-pub(in crate::view) fn draw_tab_close(
-    frame: &mut Frame<'_>,
-    p: &Palette,
-    close: Rect,
-    on: bool,
-    clip: Rect,
-) {
-    if on {
-        frame.rect_clipped(close, close.h / 2.0, p.hover, clip);
-    }
-    let color = if on { p.text_muted } else { p.text_dim };
-    icons::close(frame, center(close), 6.5, color, clip);
 }
 
 #[cfg(test)]

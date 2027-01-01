@@ -1,9 +1,11 @@
-//! 终端网格的绘制：颜色换算、按样式分段绘制一行、块元素、Powerline 分隔符、下划线与光标。
+//! 终端网格与界面控件的绘制：颜色换算、按样式分段绘制一行、块元素、Powerline 分隔符、
+//! 下划线与光标，以及标签与输入框共用的绘制原语。
 //!
-//! 各函数只依赖 [`RenderCtx`] 提供的配色与网格参数，不访问宿主应用的状态；原 Winc 应用的
-//! 终端面板与独立终端应用共用本模块。
+//! 各函数只依赖 [`RenderCtx`]、[`UiCtx`] 提供的配色与度量参数，不访问宿主应用的状态；
+//! 原 Winc 应用的终端面板与独立终端应用共用本模块。
 
 pub mod block;
+pub mod chrome;
 pub mod ligature;
 pub mod line;
 pub mod paint;
@@ -12,6 +14,9 @@ pub mod shaped;
 pub mod text;
 
 pub use block::{block_parts, draw_block_element};
+pub use chrome::{
+    TAB_TAIL, draw_tab_close, draw_tab_fill, draw_tab_label, field_box, over, tab_close,
+};
 pub use line::{
     CURLY_STEP, Cluster, CursorLook, Segment, TEXT_LINE_WIDTH, cluster_at, draw_curly_underline,
     draw_cursor, draw_line, segments, width_at,

@@ -891,18 +891,7 @@ fn draw_match_row(
     ui_text(frame, app, x, row, after, p.text_muted, clip);
 }
 
-/// 返回 `fg` 叠在不透明的 `bg` 上得到的颜色，结果不透明。
-///
-/// 用于绘制与下层完全相同的底色，以遮盖其上的文本。
-pub(in crate::view) fn over(bg: Color, fg: Color) -> Color {
-    let mix = |b: f32, f: f32| b + (f - b) * fg.a;
-    Color {
-        r: mix(bg.r, fg.r),
-        g: mix(bg.g, fg.g),
-        b: mix(bg.b, fg.b),
-        a: 1.0,
-    }
-}
+pub(in crate::view) use winc_terminal::render::over;
 
 /// 返回面板内按钮的悬停提示（按钮矩形和提示文本）；没有提示时返回 `None`。
 pub(in crate::view) fn tooltip(app: &App) -> Option<(Rect, String)> {

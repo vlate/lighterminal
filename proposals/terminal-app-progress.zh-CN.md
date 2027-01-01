@@ -15,6 +15,9 @@
   （`vlate/lighterminal`），Rust 1.99.1 在 `~/.cargo/bin`。
 - 协作流程：本地编辑代码 → 提交并推送 GitHub → 云端 `git fetch origin` 后
   `git reset --hard origin/feat/terminal-only-app` → 云端执行构建/测试/clippy。
+  **所有测试、构建与 clippy 只在 Codespace 云端执行**，本地不做编译验证；通过
+  `gh codespace ssh -c musical-barnacle-rrxxp6wqq9wfwxvr -- "cd /workspaces/lighterminal && ..."`
+  连接并同步。
   Codespace 内的 `gh` 未登录、不能直接 push；云端 `git reset` 前必须先 `git fetch`，
   否则会回退到旧的远端跟踪引用。
 - 本地 Git 身份：`vlate <37984211+vlate@users.noreply.github.com>`；`.workbuddy/` 已加入

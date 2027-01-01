@@ -738,26 +738,7 @@ fn field_box(
     focused: bool,
     error: bool,
 ) {
-    let p = &*app.palette;
-    let ring = if error {
-        Some(p.error)
-    } else if focused {
-        Some(p.accent)
-    } else {
-        None
-    };
-    match ring {
-        Some(color) => {
-            let scale = frame.scale();
-            let snap = |v: f32| (v * scale).round() / scale;
-            let (x, y) = (snap(rect.x), snap(rect.y));
-            let inner = Rect::new(x, y, snap(rect.right()) - x, snap(rect.bottom()) - y);
-            let ring = scale.round().max(1.0) / scale;
-            frame.rounded(inner.inset(-ring, -ring), RADIUS_ROW + ring, color);
-            frame.rounded(inner, RADIUS_ROW, p.editor_bg);
-        }
-        None => frame.rounded(rect, RADIUS_ROW, workspace::panel::over(base, p.hover)),
-    }
+    winc_terminal::render::field_box(frame, &app.palette, rect, base, focused, error);
 }
 
 /// 在 `rect` 中绘制带放大镜的输入框 `field`（外框见 [`field_box`]，`base` 是它所在处的底色），
