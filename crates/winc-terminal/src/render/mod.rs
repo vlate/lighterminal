@@ -15,7 +15,8 @@ pub mod text;
 
 pub use block::{block_parts, draw_block_element};
 pub use chrome::{
-    TAB_TAIL, draw_tab_close, draw_tab_fill, draw_tab_label, field_box, over, tab_close,
+    TAB_DOT, TAB_H, TAB_PAD_X, TAB_TAIL, TAB_TEXT_X, draw_tab_close, draw_tab_fill, draw_tab_label,
+    field_box, over, tab_close, tab_width,
 };
 pub use line::{
     CURLY_STEP, Cluster, CursorLook, Segment, TEXT_LINE_WIDTH, cluster_at, draw_curly_underline,

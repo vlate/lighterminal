@@ -10,6 +10,21 @@ use super::text::{UiCtx, ellipsize, truncate_end};
 
 /// 标签右端留给关闭按钮和内边距的宽度（逻辑像素）。
 pub const TAB_TAIL: f32 = 6.0 + 16.0 + 6.0;
+/// 标签栏上一个标签的高度（逻辑像素），与编辑区标签相同。
+pub const TAB_H: f32 = winc_theme::TAB_HEIGHT;
+/// 标签左内边距（逻辑像素），与编辑区标签相同。
+pub const TAB_PAD_X: f32 = 10.0;
+/// 状态点的直径（逻辑像素），与编辑区标签的未保存圆点相同。
+pub const TAB_DOT: f32 = 6.0;
+/// 终端标签文字离左沿的距离（逻辑像素）：左内边距、状态点、间隔 6。状态点的位置总是留着，
+/// 状态变化时标签宽度不变。
+pub const TAB_TEXT_X: f32 = TAB_PAD_X + TAB_DOT + 6.0;
+
+/// 名字宽 `text`、文字左起 `text_x`（逻辑像素）的标签需要的宽度：名字向上取整，使标签宽度
+/// 和名字可用的宽度都是整数逻辑像素，小数缩放下名字也不会因为舍入少一点点而被省略。
+pub fn tab_width(text: f32, text_x: f32) -> f32 {
+    text.ceil() + text_x + TAB_TAIL
+}
 
 /// 返回 `fg` 叠在不透明的 `bg` 上得到的颜色，结果不透明。
 ///

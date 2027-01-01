@@ -36,20 +36,7 @@ use crate::app::terminal::{
 };
 use winc_theme::{BUTTON, BUTTON_GAP, BUTTON_SMALL, RADIUS_TAB, TOGGLE_W};
 
-/// 标签栏上一个标签的高度（逻辑像素），与编辑区的标签相同。
-const TAB_H: f32 = winc_theme::TAB_HEIGHT;
-/// 标签左内边距（逻辑像素），与编辑区标签相同。
-pub(super) const TAB_PAD_X: f32 = 10.0;
-/// 状态点的直径（逻辑像素），与编辑区标签的未保存圆点相同。
-const TAB_DOT: f32 = 6.0;
-/// 终端标签文字离左沿的距离（逻辑像素）：左内边距、状态点、间隔 6。状态点的位置总是留着，
-/// 状态变化时标签宽度不变。
-pub(super) const TAB_TEXT_X: f32 = TAB_PAD_X + TAB_DOT + 6.0;
-/// 名字宽 `text`、文字左起 `text_x`（逻辑像素）的标签需要的宽度：名字向上取整，使标签宽度
-/// 和名字可用的宽度都是整数逻辑像素，小数缩放下名字也不会因为舍入少一点点而被省略。
-pub(super) fn tab_width(text: f32, text_x: f32) -> f32 {
-    text.ceil() + text_x + workspace::top_bar::TAB_TAIL
-}
+pub(super) use winc_terminal::render::{TAB_DOT, TAB_H, TAB_PAD_X, TAB_TEXT_X, tab_width};
 /// 最右端的按钮离面板右边的距离（逻辑像素），与编辑区标签栏相同。
 const BUTTONS_END: f32 = 8.0;
 /// 横向标签时标签栏至少留给标签的宽度（逻辑像素）：一个标准宽度的标签和「+」。面板更窄时

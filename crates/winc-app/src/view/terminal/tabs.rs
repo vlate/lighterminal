@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::app::AuxTab;
-use crate::app::terminal::strip::{TAB_SQUEEZED, fit_named_tabs, tabs_narrowed};
+use crate::app::terminal::strip::{TAB_SQUEEZED, tabs_narrowed};
 
 pub(super) fn draw_header_tabs(
     app: &mut App,
@@ -112,33 +112,18 @@ fn draw_horizontal(
         let text = frame.measure(Font::ui(app.fonts.ui), label);
         app.terminal.strip.wanted.push(tab_width(text, TAB_TEXT_X));
     }
-    let strip = &mut app.terminal.strip;
-    fit_named_tabs(&strip.wanted, room, &mut strip.sizes);
-    let widths = &app.terminal.strip.sizes;
     // 最窄时仍放不下：标签栏可以横向滚动，切换标签或增减标签时滚到正在看的标签；超出的部分裁剪，
     // 「+」始终显示。还没有标签（刚打开、shell 尚未启动）时不滚动。
-    let span = |n: usize| {
-        let n = n.min(widths.len());
-        widths[..n].iter().sum::<f32>() + TAB_GAP * n.saturating_sub(1) as f32
-    };
-    let total = span(widths.len());
-    let max_scroll = (total - room).max(0.0);
     let active = app.terminal.active;
     let current = app
         .terminal
         .tabs
         .get(active)
-        .map(|tab| (tab.id, widths.len(), room));
-    let mut scroll = app.terminal.strip.scroll;
-    if app.terminal.strip.revealed != current {
-        app.terminal.strip.revealed = current;
-        let start = (span(active + 1) - widths.get(active).copied().unwrap_or(0.0)).max(0.0);
-        scroll = scroll.min(start).max(span(active + 1) - room);
-    }
-    let scroll = scroll.clamp(0.0, max_scroll);
-    app.terminal.strip.scroll = scroll;
-    app.terminal.strip.max_scroll = max_scroll;
-    app.terminal.strip.start = left - scroll;
+        .map(|tab| (tab.id, app.terminal.strip.wanted.len(), room));
+    app.terminal
+        .strip
+        .layout_horizontal(room, left, active, current);
+    let widths = &app.terminal.strip.sizes;
     let dragged = app.dragged_terminal_tab();
     let mut rename = app.terminal.rename.take();
     let mut caret = None;

@@ -4,7 +4,7 @@
 //! 标签模型驱动 [`Strip`] 的各类通知方法。
 
 use super::{Clock, Presence};
-use crate::layout::{LIST_GAP, TAB_GAP};
+use crate::layout::{LIST_GAP, TAB_GAP, fit_named_tabs};
 
 /// 拖动起始距离（逻辑像素），与编辑区标签的拖动阈值相同。
 pub const THRESHOLD: f32 = 4.0;
@@ -149,6 +149,69 @@ impl Strip {
             || !self.slides.is_empty()
             || self.stop_motion.is_some()
             || self.position.moving()
+    }
+
+    /// 横向标签栏的排版与滚动：按 `wanted` 计算 `sizes`，在当前标签变化时把它滚进视野，
+    /// 返回第一个标签的起点（窗口坐标，逻辑像素）。
+    ///
+    /// `current` 为正在看的标签编号、标签数和可视长度；`left` 为标签栏的左沿。
+    pub fn layout_horizontal(
+        &mut self,
+        room: f32,
+        left: f32,
+        active: usize,
+        current: Option<(u16, usize, f32)>,
+    ) -> f32 {
+        fit_named_tabs(&self.wanted, room, &mut self.sizes);
+        let widths = &self.sizes;
+        let span = |n: usize| {
+            let n = n.min(widths.len());
+            widths[..n].iter().sum::<f32>() + TAB_GAP * n.saturating_sub(1) as f32
+        };
+        let max_scroll = (span(widths.len()) - room).max(0.0);
+        let mut scroll = self.scroll;
+        if self.revealed != current {
+            self.revealed = current;
+            let start = (span(active + 1) - widths.get(active).copied().unwrap_or(0.0)).max(0.0);
+            scroll = scroll.min(start).max(span(active + 1) - room);
+        }
+        self.scroll = scroll.clamp(0.0, max_scroll);
+        self.max_scroll = max_scroll;
+        self.start = left - self.scroll;
+        self.start
+    }
+
+    /// 竖向列表的滚动排版：`sizes` 为各条目的高度，返回每个条目相对内容起点的纵坐标
+    /// （含末尾哨兵）。当前条目变化时把它滚进视野；`focused_row` 是拆分组里正在用的那一行。
+    ///
+    /// `current` 为正在看的标签编号、条目数和可视高度；调用方据此设置 `start`。
+    pub fn layout_vertical(
+        &mut self,
+        sizes: &[f32],
+        view_h: f32,
+        active: usize,
+        focused_row: usize,
+        row_h: f32,
+        current: Option<(u16, usize, f32)>,
+    ) -> Vec<f32> {
+        let offsets: Vec<f32> = std::iter::once(0.0)
+            .chain(sizes.iter().scan(0.0, |y, h| {
+                *y += *h + LIST_GAP;
+                Some(*y)
+            }))
+            .collect();
+        let total = (offsets[sizes.len()] - LIST_GAP).max(0.0);
+        self.max_scroll = (total - view_h).max(0.0);
+        let mut scroll = self.scroll;
+        if self.revealed != current {
+            self.revealed = current;
+            let top = offsets.get(active).copied().unwrap_or(0.0) + focused_row as f32 * row_h;
+            scroll = scroll.min(top).max(top + row_h - view_h);
+        }
+        self.scroll = scroll.clamp(0.0, self.max_scroll);
+        self.sizes.clear();
+        self.sizes.extend_from_slice(sizes);
+        offsets
     }
 
     /// 去掉结束了的动画。

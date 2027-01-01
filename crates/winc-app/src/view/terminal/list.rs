@@ -3,7 +3,6 @@
 
 use super::*;
 use crate::app::MenuButton;
-use crate::app::terminal::strip::LIST_GAP;
 use winc_theme::TREE_ROW;
 
 pub(super) fn draw_list(app: &mut App, frame: &mut Frame<'_>) {
@@ -33,30 +32,17 @@ pub(super) fn draw_list(app: &mut App, frame: &mut Frame<'_>) {
     let sizes: Vec<f32> = (app.terminal.tabs.iter())
         .map(|tab| group_rows(tab) as f32 * TREE_ROW)
         .collect();
-    let offsets: Vec<f32> = std::iter::once(0.0)
-        .chain(sizes.iter().scan(0.0, |y, h| {
-            *y += h + LIST_GAP;
-            Some(*y)
-        }))
-        .collect();
-    let total = (offsets[count] - LIST_GAP).max(0.0);
     // 前台终端换了（切换标签、在组里换终端）时把它那一行滚进视野。
     let current = app.terminal.tab().map(|tab| (tab.id, count, area.h));
     let active = app.terminal.active;
     let focused_row = (app.terminal.tab())
         .filter(|tab| tab.pane_count() > 1)
         .map_or(0, |tab| 1 + tab.pane_at());
-    let strip = &mut app.terminal.strip;
-    strip.max_scroll = (total - area.h).max(0.0);
-    let mut scroll = strip.scroll;
-    if strip.revealed != current {
-        strip.revealed = current;
-        let top = offsets.get(active).copied().unwrap_or(0.0) + focused_row as f32 * TREE_ROW;
-        scroll = scroll.min(top).max(top + TREE_ROW - area.h);
-    }
-    strip.scroll = scroll.clamp(0.0, strip.max_scroll);
-    strip.sizes.clone_from(&sizes);
-    strip.start = area.y - drawn_scroll(strip.scroll);
+    let offsets =
+        app.terminal
+            .strip
+            .layout_vertical(&sizes, area.h, active, focused_row, TREE_ROW, current);
+    app.terminal.strip.start = area.y - drawn_scroll(app.terminal.strip.scroll);
 
     let mut rename = app.terminal.rename.take();
     let dragged = app.dragged_terminal_tab();
