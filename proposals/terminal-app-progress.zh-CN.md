@@ -2,7 +2,7 @@
 
 记录日期：2027-01-01
 工作分支：`feat/terminal-only-app`（`dev` 为原基线，未被改写）
-暂停位置：**B1 完成、B2 开始前**（2027-01-01 续作后已完成 A2、A3、B1）
+暂停位置：**B2 网格绘制完成，标签栏/竖向列表绘制待迁出**（已完成 A2、A3、B1、B2 网格部分）
 
 ## 已确定的执行路线与环境
 
@@ -125,6 +125,48 @@ cargo test --locked -p winc-app --lib terminal        # 77 项通过（1 项路�
 cargo clippy --locked -p winc-terminal -p winc-app --all-targets -- -D warnings  # 通过
 ```
 
+### B2 阶段：网格绘制下沉 `winc-terminal::render`（网格部分已完成）
+
+新增共享模块 `crates/winc-terminal/src/render/`：
+
+- `RenderCtx`：绘制所需的界面状态快照（配色 `Palette`、字格宽、字号、`x_height`、
+  上升/下降部、是否启用连字），宿主每次绘制开始时构造；`RenderCtx::colors` 按整屏反色、
+  最低对比度、粗体亮色构造 `Colors`。
+- `paint.rs`：`Paint`、`Colors`（终端颜色到界面颜色的换算、反色/淡色/隐藏/对比度保护）、
+  `is_shape`。
+- `line.rs`：`Segment` / `segments`、`draw_line`（底色、选区与匹配、ASCII 批量绘制、连字、
+  整形、emoji 序列、方块元素、Powerline、下划线、删除线）、`Cluster` / `cluster_at`、
+  `width_at`、`draw_underline`、`draw_curly_underline`（自 `view.rs` 迁入）。
+- `block.rs`：`block_parts`、`draw_block_element`。
+- `powerline.rs`：Powerline 分隔符绘制（整文件自 `view/terminal/powerline.rs` 迁入）。
+- `ligature.rs`：`ligature_at` 及连字范围计算（自 `view/editor/glyphs.rs` 迁入）。
+- `shaped.rs`：`SHAPED_RUN`、`joins`、`draw_shaped_run`（自 `view/shaped.rs` 迁入）。
+`winc-app` 接入：
+
+- `view/terminal/grid.rs` 只保留依赖宿主状态的 `draw_preedit`、`preedit_x`、`draw_images`，
+  并中转导出共享的 `Colors`、`CursorLook`、`RenderCtx`、`draw_line`、`draw_cursor`、`width_at`。
+- `view/terminal.rs` 构造 `RenderCtx` 传给 `draw_line`、`draw_cursor` 与 `draw_sticky`；
+  光标形状/闪烁由原应用解析为 `CursorLook`。
+- `view/shaped.rs`、`view/editor/glyphs.rs`、`view.rs` 改为重导出共享实现。
+- 新增依赖：`winc-terminal` 依赖 `winc-core`（整形判断）、`winc-emoji`（emoji 序列）、
+  `winc-theme`（配色与可读性计算）；`Cargo.lock` 已更新。
+
+仍留在 `winc-app` 的绘制层（下一轮继续 B2）：
+
+- `view/terminal/tabs.rs`、`list.rs`、`view/terminal.rs` 的标签栏/列表绘制：依赖应用层
+  UI 工具（`ui_text`、`truncate_end`、`ellipsize`、`field_box`、`draw_bar_field`、`icons`、
+  `workspace::top_bar::draw_tab_*`、命中区 `Hits`、悬停状态、改名输入框、标签/列表动画状态）。
+  迁出前需先把这组界面工具与命中/悬停状态纳入共享层或 `RenderCtx` 的宿主接口。
+
+B2 云端验证（提交 `175aa6639`）：
+
+```bash
+cargo fmt --all --check
+cargo test --locked -p winc-terminal --lib            # 18 项通过（原 17 项 + 迁入的 spare_cell 测试）
+cargo test --locked -p winc-app --lib terminal        # 76 项通过（1 项 spare_cell 测试迁至共享层）
+cargo clippy --locked -p winc-terminal -p winc-app --all-targets -- -D warnings  # 通过
+```
+
 ## 已确定的工作计划（待执行）
 
 每阶段完成后统一在云端执行上述 4 条验证命令，并确保原应用终端功能不回归。
@@ -136,11 +178,12 @@ cargo clippy --locked -p winc-terminal -p winc-app --all-targets -- -D warnings 
 | A2 | 已完成 | `find.rs` 的 `winc_editor::TextSearch` 与查找时间片下沉到 `winc-search` / `winc-terminal::find` |
 | A3 | 已完成 | `images.rs` 的 OSC 52 图片解码拆到 `winc-image`，由 `winc-terminal::images` 重导出 |
 | B1 | 已完成 | `keys.rs` 按键编码、`paste` 路径引号下沉到 `winc-terminal::input` / `paste`；新增 `TerminalHost` 与 `NoticeKind` 并为 `App` 实现 |
-| B2 | 待开始 | 绘制层（`view/terminal/grid.rs`、`list.rs`、`tabs.rs`、`powerline.rs`）+ `RenderCtx` |
+| B2 | 进行中 | 绘制层：网格/颜色/块元素/Powerline/整形/下划线/光标与 `RenderCtx` 已下沉 `winc-terminal::render`；标签栏 `tabs.rs`、竖向列表 `list.rs` 绘制仍待迁出 |
 | B3 | 待开始 | 面板状态机（`terminal.rs` `TerminalPanel`、`groups.rs`、`docks.rs`、`area.rs`、`session.rs`） |
 | C1 | 待开始 | `helper.rs` 启动流程（WSL 分支改为注入回调）、`python.rs` |
 | C2 | 待开始 | `crates/lighterminal` 改为最小宿主：窗口、事件循环、主题/字体、隔离配置 |
 | C3 | 待开始 | 依赖裁剪并验证二进制不再含编辑器/Git/LSP/预览代码；Windows x64 便携包含 `winc-pty.exe` |
 
-B1 已完成的共享层改动与云端验证见上；当前分支工作区干净，可从 B2（绘制层
-`view/terminal/*` 与 `RenderCtx`）继续。
+B2 网格绘制已完成并推送（`175aa6639`），当前分支工作区干净。下一步继续 B2：
+先把标签栏/列表所需的界面工具（文字绘制、输入框、图标、标签底色）或宿主回调纳入共享层，
+再迁出 `tabs.rs` 与 `list.rs` 的绘制。
