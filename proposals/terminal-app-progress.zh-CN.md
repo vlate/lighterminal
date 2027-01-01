@@ -141,6 +141,7 @@ cargo clippy --locked -p winc-terminal -p winc-app --all-targets -- -D warnings 
 - `powerline.rs`：Powerline 分隔符绘制（整文件自 `view/terminal/powerline.rs` 迁入）。
 - `ligature.rs`：`ligature_at` 及连字范围计算（自 `view/editor/glyphs.rs` 迁入）。
 - `shaped.rs`：`SHAPED_RUN`、`joins`、`draw_shaped_run`（自 `view/shaped.rs` 迁入）。
+
 `winc-app` 接入：
 
 - `view/terminal/grid.rs` 只保留依赖宿主状态的 `draw_preedit`、`preedit_x`、`draw_images`，
