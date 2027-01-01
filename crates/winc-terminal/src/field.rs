@@ -10,6 +10,12 @@ use cpui_render::Rect;
 use unicode_segmentation::UnicodeSegmentation;
 use winc_core::movement::{WordClass, word_class};
 
+pub mod draw;
+pub use draw::{
+    CARET_W, FieldCtx, MASK_DOT, MASK_W, draw_field_caret, draw_mask, draw_single_line,
+    grapheme_widths, tabs_as_spaces,
+};
+
 /// 撤销栈最多保留的步数（步）。
 ///
 /// 超过该步数时丢弃最旧的一步，最近的一步总是保留。该值与 [`UNDO_BYTES`] 共同约束撤销栈的
