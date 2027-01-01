@@ -242,16 +242,7 @@ mod tests {
 
     fn encode(key: KeyInput<'_>, raw: Modifiers, modes: Modes) -> Option<Vec<u8>> {
         let mut out = Vec::new();
-        encode_key(
-            key,
-            raw,
-            OptionAsMeta::Left,
-            modes,
-            0,
-            false,
-            &mut out,
-        )
-        .then_some(out)
+        encode_key(key, raw, OptionAsMeta::Left, modes, 0, false, &mut out).then_some(out)
     }
 
     #[test]
@@ -288,7 +279,14 @@ mod tests {
     #[test]
     fn encoding_named_and_control_keys_matches_xterm() {
         let modes = Modes::default();
-        assert_eq!(encode(KeyInput::Named(Named::Enter), raw(false, false, false, false), modes), Some(b"\r".to_vec()));
+        assert_eq!(
+            encode(
+                KeyInput::Named(Named::Enter),
+                raw(false, false, false, false),
+                modes
+            ),
+            Some(b"\r".to_vec())
+        );
         assert_eq!(
             encode(KeyInput::Text("hi"), raw(false, false, false, false), modes),
             Some(b"hi".to_vec())
@@ -305,7 +303,11 @@ mod tests {
         );
         // 带控制字符的文字不发。
         assert_eq!(
-            encode(KeyInput::Text("a\nb"), raw(false, false, false, false), modes),
+            encode(
+                KeyInput::Text("a\nb"),
+                raw(false, false, false, false),
+                modes
+            ),
             None
         );
     }
@@ -336,10 +338,7 @@ mod tests {
             Some(b"\x1b[1;3D".to_vec())
         );
         // 未映射的功能键不发。
-        assert_eq!(
-            encode(KeyInput::Named(Named::F(13)), alt, main),
-            None
-        );
+        assert_eq!(encode(KeyInput::Named(Named::F(13)), alt, main), None);
     }
 
     #[test]
