@@ -3606,9 +3606,12 @@ name = "winc-terminal"
 version = "0.0.0"
 dependencies = [
  "cpui-render",
+ "winc-core",
+ "winc-emoji",
  "winc-image",
  "winc-pty",
  "winc-search",
+ "winc-theme",
 ]
 
 [[package]]
