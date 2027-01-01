@@ -27,10 +27,10 @@ pub const MAX_MATCHES: usize = 10_000;
 const MAX_REPLACE_ALL: usize = 1_000_000;
 /// 相邻检查点之间的匹配数，使窗口能覆盖两个检查点之间的匹配。
 const CHECKPOINT_INTERVAL: usize = MAX_MATCHES / 2;
-/// 续查时单次查找的时间上限（毫秒）。
-pub use winc_search::SLICE;
 /// 查询、选项或内容变化后第一次查找的时间上限（毫秒）。
 pub use winc_search::FIRST_SLICE;
+/// 续查时单次查找的时间上限（毫秒）。
+pub use winc_search::SLICE;
 /// 检查一次时钟之间处理的行数（行）。
 ///
 /// 避免每行都读取时钟。
