@@ -19,9 +19,12 @@ pub use winc_image::{Pixels, decode_bytes, inflate_zlib, resize, size_label};
 mod animation;
 pub use animation::Gif;
 
+/// 允许读取的图片文件大小上限（字节，256 MiB），超过时拒绝读取。
 pub const FILE_MAX: u64 = 256 << 20;
 /// 允许解码的 `data:image/...` 内联图片最大字节数（20 MiB）。
 const DATA_URL_MAX: usize = 20 << 20;
+
+/// 返回 `url` 是否为语法有效的 `data:image/...` 内联图片地址（不区分大小写）。
 pub fn is_data_url(url: &str) -> bool {
     parse_data_url_meta(url).is_some()
 }
