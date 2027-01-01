@@ -75,7 +75,6 @@ pub struct Strip {
     /// 右侧标签列表的展开、收起；与其他侧栏元素共用显示比例和淡入、淡出曲线。
     pub position: Presence,
     /// 测试里没有窗口、没有时钟：设置后动画都停在这一时刻。
-    #[cfg(test)]
     pub frozen: Option<std::time::Duration>,
 }
 
