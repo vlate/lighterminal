@@ -2,7 +2,7 @@
 
 记录日期：2027-01-01
 工作分支：`feat/terminal-only-app`（`dev` 为原基线，未被改写）
-暂停位置：**B2 绘制层完成，进入 B3 面板状态机**（已完成 A1–A3、B1、B2）
+暂停位置：**B3 面板状态机进行中**（已完成 A1–A3、B1、B2；B3 已下沉停靠状态与分栏几何）
 
 ## 已确定的执行路线与环境
 
@@ -17,7 +17,8 @@
   `git reset --hard origin/feat/terminal-only-app` → 云端执行构建/测试/clippy。
   **所有测试、构建与 clippy 只在 Codespace 云端执行**，本地不做编译验证；通过
   `gh codespace ssh -c musical-barnacle-rrxxp6wqq9wfwxvr -- "cd /workspaces/lighterminal && ..."`
-  连接并同步。
+  连接并同步。云端内存约 7.8 GiB 且无 swap，`winc-app --all-targets` 的 clippy 在默认并行度下
+  可能被 SIGTERM；使用 `CARGO_INCREMENTAL=0 cargo clippy --locked -j 1 ...` 可稳定通过。
   Codespace 内的 `gh` 未登录、不能直接 push；云端 `git reset` 前必须先 `git fetch`，
   否则会回退到旧的远端跟踪引用。
 - 本地 Git 身份：`vlate <37984211+vlate@users.noreply.github.com>`；`.workbuddy/` 已加入
@@ -229,6 +230,20 @@ cargo test --locked -p winc-app --lib terminal        # 76 项通过（1 项 spa
 cargo clippy --locked -p winc-terminal -p winc-app --all-targets -- -D warnings  # 通过
 ```
 
+### B3 阶段：面板状态机（进行中）
+
+- 新增 `winc-terminal::panel`：`Dock`、`PanelMotion`、`DockState`（展开/最大化/底色过渡）与
+  `group_cards`（按份额分栏，含覆盖完整卡片的单元测试）；`winc-app` 的 `app/terminal.rs`、
+  `app/terminal/docks.rs`、`app/terminal/groups.rs` 改为重导出或薄委托。
+- 云端验证（提交 `d7d144c26`）：`cargo fmt --all --check`、
+  `cargo test --locked -p winc-terminal --lib`（22 项）、
+  `cargo test --locked -j 2 -p winc-app --lib terminal`（76 项）、
+  `CARGO_INCREMENTAL=0 cargo clippy --locked -j 1 -p winc-terminal -p winc-app --all-targets -- -D warnings`
+  全通过。
+- 下一难点：`TermGroup` 同时持有 `TermTab` 与 `winc_editor::DocumentId`，`TerminalPanel` 与
+  `App` 的停靠、焦点、辅助标签、IME 深度交织；继续下沉前需先定义共享终端面板的宿主接口与
+  简化停靠模型，避免把编辑器 ID 带入 `winc-terminal`。
+
 ## 已确定的工作计划（待执行）
 
 每阶段完成后统一在云端执行上述 4 条验证命令，并确保原应用终端功能不回归。
@@ -241,11 +256,11 @@ cargo clippy --locked -p winc-terminal -p winc-app --all-targets -- -D warnings 
 | A3 | 已完成 | `images.rs` 的 OSC 52 图片解码拆到 `winc-image`，由 `winc-terminal::images` 重导出 |
 | B1 | 已完成 | `keys.rs` 按键编码、`paste` 路径引号下沉到 `winc-terminal::input` / `paste`；新增 `TerminalHost` 与 `NoticeKind` 并为 `App` 实现 |
 | B2 | 已完成 | 绘制层：网格与 `RenderCtx`、`field`（含单行输入绘制）、`icons`、`animation`（含 `Strip`）、`render::text`、`render::chrome` 与标签栏滚动排版已下沉；`tabs.rs`/`list.rs` 的遍历绘制随 B3 面板模型迁出 |
-| B3 | 待开始 | 面板状态机（`terminal.rs` `TerminalPanel`、`groups.rs`、`docks.rs`、`area.rs`、`session.rs`） |
+| B3 | 进行中 | 面板状态机：`Dock`、`DockState`、`PanelMotion`、`group_cards` 已下沉；`TerminalPanel`/`TermGroup` 与 `App` 解耦待继续 |
 | C1 | 待开始 | `helper.rs` 启动流程（WSL 分支改为注入回调）、`python.rs` |
 | C2 | 待开始 | `crates/lighterminal` 改为最小宿主：窗口、事件循环、主题/字体、隔离配置 |
 | C3 | 待开始 | 依赖裁剪并验证二进制不再含编辑器/Git/LSP/预览代码；Windows x64 便携包含 `winc-pty.exe` |
 
-B2 标题：共享绘制原语、单行输入框与 `Strip` 滚动排版已完成并推送，当前云端与本地同步在
-`3cc52688c`，4 项验证全绿。下一步进入 B3：先下沉面板状态机中宿主无关的分组/终端模型，
-再迁出 `tabs.rs`/`list.rs` 的遍历绘制。
+B2 已完成并推送；B3 已下沉停靠状态与分栏几何，当前云端与本地同步在 `d7d144c26`，
+4 项验证全绿。下一步继续 B3：设计共享终端面板的宿主接口与简化停靠模型，再逐步迁出
+`TerminalPanel`、`TermGroup` 及 `tabs.rs`/`list.rs` 的遍历绘制。
