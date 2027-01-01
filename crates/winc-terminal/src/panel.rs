@@ -84,6 +84,32 @@ impl DockState {
             a: from.a + (to.a - from.a) * t,
         }
     }
+
+    /// 面板是否有出现、收起、换位置、最大化或底色过渡的动画在进行中。
+    pub fn animating(&self) -> bool {
+        self.motion.is_some() || self.grow.is_some() || self.theme_fade.is_some()
+    }
+
+    /// 启动出现、收起或换位置的动画：`from` 为开始时的露出比例，`clock` 为 `None` 时清除动画。
+    pub fn set_motion(&mut self, from: f32, moved: bool, clock: Option<Clock>) {
+        self.motion = clock.map(|clock| PanelMotion { from, moved, clock });
+    }
+
+    /// 更新卡片的目标底色并返回当前帧用于绘制的插值底色；`target` 为 `None` 表示面板不可见，
+    /// 清除状态。目标底色变化时启动 `clock` 指定的平滑过渡。
+    pub fn set_bg(&mut self, target: Option<Color>, clock: Option<Clock>) -> Option<Color> {
+        let Some(target) = target else {
+            self.last_bg = None;
+            self.theme_fade = None;
+            return None;
+        };
+        if let Some(prev) = self.last_bg.filter(|&prev| prev != target) {
+            let from = self.current_bg(prev);
+            self.theme_fade = clock.map(|clock| (from, target, clock));
+        }
+        self.last_bg = Some(target);
+        Some(self.current_bg(target))
+    }
 }
 
 /// 按份额 `shares` 把面板 `card` 分给各栏；`column` 为真时上下排，`divider` 为相邻栏的

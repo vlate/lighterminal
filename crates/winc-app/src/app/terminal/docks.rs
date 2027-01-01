@@ -12,25 +12,8 @@ impl App {
         dock: Dock,
         target: Option<cpui_render::Color>,
     ) -> Option<cpui_render::Color> {
-        let Some(target) = target else {
-            let state = self.terminal.dock_mut(dock);
-            state.last_bg = None;
-            state.theme_fade = None;
-            return None;
-        };
-        if let Some(prev) = self
-            .terminal
-            .dock(dock)
-            .last_bg
-            .filter(|&prev| prev != target)
-        {
-            let from = self.terminal.dock(dock).current_bg(prev);
-            let clock = self.clock(crate::app::animation::TREE_ANIMATION);
-            self.terminal.dock_mut(dock).theme_fade = clock.map(|clock| (from, target, clock));
-        }
-        let state = self.terminal.dock_mut(dock);
-        state.last_bg = Some(target);
-        Some(state.current_bg(target))
+        let clock = self.clock(crate::app::animation::TREE_ANIMATION);
+        self.terminal.dock_mut(dock).set_bg(target, clock)
     }
 }
 
@@ -239,13 +222,8 @@ impl App {
                 self.set_focus(Focus::Editor);
             }
         }
-        self.terminal.dock_mut(dock).motion =
-            self.panel_clock(SIDEBAR_ANIMATION)
-                .map(|clock| PanelMotion {
-                    from,
-                    moved: false,
-                    clock,
-                });
+        let clock = self.panel_clock(SIDEBAR_ANIMATION);
+        self.terminal.dock_mut(dock).set_motion(from, false, clock);
     }
 
     /// 状态栏上的终端按钮和 ⌘J：默认面板开着就收起，收起时就打开（没有标签时开一个）。
@@ -453,12 +431,8 @@ impl App {
         if self.terminal.other_dock_in_use() {
             self.terminal.swap_docks();
         } else if self.terminal.primary.open {
-            self.terminal.primary.motion =
-                self.panel_clock(MOVE_ANIMATION).map(|clock| PanelMotion {
-                    from: 1.0,
-                    moved: true,
-                    clock,
-                });
+            let clock = self.panel_clock(MOVE_ANIMATION);
+            self.terminal.primary.set_motion(1.0, true, clock);
         }
     }
 }

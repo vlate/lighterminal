@@ -170,8 +170,6 @@ pub(crate) enum HeaderHit {
     Find(FindPart),
 }
 
-pub(crate) use winc_terminal::panel::PanelMotion;
-
 /// 延后写入指定终端的输入字节，见 [`TerminalPanel::held_input`]。
 struct HeldInput {
     /// 目标终端的编号。
