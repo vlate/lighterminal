@@ -67,6 +67,7 @@ pub fn draw_field_caret(
 ///
 /// 文本比 `area` 宽时横向滚动，使光标始终可见。`dim_unfocused` 为真时，失去焦点后文字变淡并
 /// 保留非活动选区；有焦点时返回光标的矩形，供输入法候选框定位。
+#[allow(clippy::too_many_arguments)]
 pub fn draw_single_line(
     ctx: &FieldCtx<'_>,
     frame: &mut Frame<'_>,
