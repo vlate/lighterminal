@@ -10,6 +10,7 @@ homepage.workspace = true
 
 [dependencies]
 winc-pty.workspace = true
+winc-search.workspace = true
 cpui-render.workspace = true
 
 [lints]

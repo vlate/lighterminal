@@ -13,7 +13,7 @@ use winit::event::KeyEvent;
 use winit::keyboard::{Key, NamedKey};
 
 use cpui_render::Rect;
-use winc_editor::{FIRST_SEARCH_SLICE, SEARCH_SLICE, TextSearch};
+use winc_terminal::find::{FIRST_SEARCH_SLICE, SEARCH_SLICE, TextSearch};
 use winc_pty::protocol::Line;
 
 use super::tab::{Point, Selection, Unit, col_at, logical_text};
