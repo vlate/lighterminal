@@ -6,30 +6,51 @@ use super::*;
 /// Markdown 写作命令的图形。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WritingGlyph {
+    /// 粗体（B）。
     Bold,
+    /// 斜体（I）。
     Italic,
+    /// 删除线（S）。
     Strike,
+    /// 行内代码。
     Code,
+    /// 高亮。
     Highlight,
+    /// 链接。
     Link,
     /// 正文段落（¶）。
     Paragraph,
     /// 标题，带级别（1–6）。
     Heading(u8),
+    /// 无序列表。
     Bullet,
+    /// 有序列表。
     Ordered,
+    /// 任务列表。
     Task,
+    /// 引用块。
     Quote,
+    /// 提示块（Callout）。
     Callout,
+    /// 折叠详情块。
     Details,
+    /// 围栏代码块。
     CodeBlock,
+    /// 数学公式块。
     Math,
+    /// 行内数学公式。
     InlineMath,
+    /// 图表（Mermaid 等）。
     Diagram,
+    /// 表格。
     Table,
+    /// 分隔线。
     Divider,
+    /// 图片。
     Image,
+    /// 目录。
     Contents,
+    /// 日期。
     Date,
     /// 在上方插入块。
     InsertAbove,
