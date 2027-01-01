@@ -4,7 +4,7 @@ use cpui_render::{Color, Font, Frame, Rect};
 use unicode_segmentation::UnicodeSegmentation;
 
 use super::{FieldView, TextField};
-use crate::render::text::{UiCtx, fit, ui_text};
+use crate::render::text::{UiCtx, fit};
 
 /// 遮盖输入框中一个圆点占的宽度（逻辑像素）。
 pub const MASK_W: f32 = 10.0;
