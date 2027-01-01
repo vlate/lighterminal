@@ -143,6 +143,11 @@ fn bilinear(texel: impl Fn(isize, isize) -> [f32; 4], u: f32, v: f32) -> [f32; 4
     })
 }
 
+/// 按内容识别格式并解码一张图片，长边缩到不超过 [`KEEP_MAX`]。
+///
+/// # Errors
+///
+/// 无法识别格式或解码失败时返回原因。
 pub fn decode_bytes(bytes: &[u8]) -> Result<Pixels, String> {
     let format = sniff(bytes).ok_or(winc_i18n::t!("preview-image-format-unknown"))?;
     decode(format, bytes, KEEP_MAX).map(|(pixels, _)| pixels)
