@@ -10,6 +10,9 @@ use std::time::{Duration, Instant};
 
 use super::*;
 
+pub(super) use winc_terminal::animation::{EXIT_FADE, TAB_SLIDE, ease_out, stage};
+pub use winc_terminal::animation::{Clock, MODULE_FADE, Presence, reveal};
+
 /// 侧栏展开、收起的动画时长（取自调参）。
 pub(super) const SIDEBAR_ANIMATION: Duration = Duration::from_millis(200);
 /// 目录展开、收起的动画时长（取自调参）。
@@ -26,16 +29,6 @@ pub(super) const DIFF_PULSE: Duration = Duration::from_millis(600);
 pub(super) const FOLD_ANIMATION: Duration = TREE_ANIMATION;
 /// `⌘P` 面板高度变化的动画时长，取 [`TREE_ANIMATION`]。
 pub(super) const PICKER_ANIMATION: Duration = TREE_ANIMATION;
-/// 标签滑动的动画时长（取自调参）：用于为拖动中的标签让位，以及松开后标签移到目标位置。
-pub(super) const TAB_SLIDE: Duration = Duration::from_millis(150);
-/// 元素消失时内容淡出的时长。
-///
-/// 取自调参：内容先在原宽度内淡出，之后宽度收起，收起途中不显示被部分裁去的文字或图标。
-pub(super) const EXIT_FADE: Duration = Duration::from_millis(70);
-/// 元素出现时内容开始淡入的显示比例（0 到 1）。
-///
-/// 取自调参：宽度按缓出曲线展开，达到该比例时约经过三分之一的时长，此后被裁去的内容很少。
-const REVEAL_FROM: f32 = 0.7;
 /// 日志详情切换到另一个提交时内容淡入的时长。
 ///
 /// 取自调参：该淡入仅用于缓和内容的突然替换，因此短于视图切换的动画。
@@ -184,141 +177,6 @@ impl Card {
     fn fades_out(self) -> bool {
         !matches!(self, Card::Menu | Card::Plugin)
     }
-}
-
-/// 把未加缓动的进度 `t`（0 到 1）换算为三次缓出（先快后慢）的进度。
-pub(super) fn ease_out(t: f32) -> f32 {
-    1.0 - (1.0 - t).powi(3)
-}
-
-/// 一段动画的时钟：从开始起经过 `duration` 结束，进度按三次缓出（先快后慢）计算。
-#[derive(Debug, Clone, Copy)]
-pub struct Clock {
-    start: Instant,
-    duration: Duration,
-    /// 测试中固定的已用时间，使截图每次都相同。
-    #[cfg(test)]
-    frozen: Option<Duration>,
-}
-
-impl Clock {
-    /// 创建从当前时刻开始、时长为 `duration` 的时钟。
-    pub(super) fn new(duration: Duration) -> Clock {
-        Clock {
-            start: Instant::now(),
-            duration,
-            #[cfg(test)]
-            frozen: None,
-        }
-    }
-
-    /// 返回已用时间固定为 `at` 的时钟，测试中的进度不随实际时间变化。
-    #[cfg(all(test, unix))]
-    pub(crate) fn stopped(duration: Duration, at: Duration) -> Clock {
-        Clock {
-            frozen: Some(at),
-            ..Clock::new(duration)
-        }
-    }
-
-    fn elapsed(&self) -> Duration {
-        #[cfg(test)]
-        if let Some(at) = self.frozen {
-            return at;
-        }
-        self.start.elapsed()
-    }
-
-    /// 返回应用缓出曲线之后的进度：0 表示刚开始，1 表示已结束。
-    pub fn progress(&self) -> f32 {
-        ease_out(self.linear())
-    }
-
-    /// 返回未加缓动的进度（经过的时间占时长的比例）：0 表示刚开始，1 表示已结束。
-    ///
-    /// 需要其他曲线时（例如消失时先慢后快）由调用方在此基础上计算。
-    pub fn linear(&self) -> f32 {
-        (self.elapsed().as_secs_f32() / self.duration.as_secs_f32()).min(1.0)
-    }
-
-    /// 返回从 `from` 过渡到 `to` 的动画在当前进度下的值。
-    pub fn between(&self, from: f32, to: f32) -> f32 {
-        from + (to - from) * self.progress()
-    }
-
-    /// 返回滚动位置（显示行）从 `from` 过渡到 `to` 在当前进度下的值。
-    pub fn between_rows(&self, from: f64, to: f64) -> f64 {
-        from + (to - from) * f64::from(self.progress())
-    }
-
-    /// 返回淡出途中的不透明度：按未加缓动的进度从 1 平滑降到 0。
-    pub fn fade_out(&self) -> f32 {
-        1.0 - stage(self.linear(), 0.0, 1.0)
-    }
-
-    /// 返回先淡入、停留、再淡出途中的不透明度，淡入和淡出各用 `edge`。
-    pub fn pulse(&self, edge: Duration) -> f32 {
-        let edge = (edge.as_secs_f32() / self.duration.as_secs_f32()).min(0.5);
-        let t = self.linear();
-        stage(t, 0.0, edge) * (1.0 - stage(t, 1.0 - edge, 1.0))
-    }
-
-    /// 创建与 `self` 同时开始、时长为 `duration` 的时钟。
-    pub fn lasting(self, duration: Duration) -> Clock {
-        Clock { duration, ..self }
-    }
-
-    /// 创建在 `self` 结束时开始、时长为 `duration` 的时钟；开始之前进度为 0。
-    pub fn then(self, duration: Duration) -> Clock {
-        Clock {
-            start: self.start + self.duration,
-            duration,
-            #[cfg(test)]
-            frozen: self.frozen.map(|at| at.saturating_sub(self.duration)),
-        }
-    }
-
-    /// 返回往回走的时钟：时长不变，从此刻继续当前的位置反向过渡，新时钟的进度等于 1 减去
-    /// 当前的进度，动画不会跳变。
-    pub fn reversed(&self) -> Clock {
-        let back = 1.0 - self.progress();
-        // 缓出曲线的反函数：进度为 `back` 时经过的时间比例。
-        let linear = 1.0 - (1.0 - back).cbrt();
-        let elapsed = self.duration.mul_f32(linear);
-        Clock {
-            start: Instant::now()
-                .checked_sub(elapsed)
-                .unwrap_or_else(Instant::now),
-            duration: self.duration,
-            #[cfg(test)]
-            frozen: self.frozen.map(|_| elapsed),
-        }
-    }
-
-    /// 返回时长。
-    pub fn duration(&self) -> Duration {
-        self.duration
-    }
-
-    /// 是否已经过 `duration`，即动画已结束。
-    pub fn done(&self) -> bool {
-        self.elapsed() >= self.duration
-    }
-}
-
-/// 返回 `t` 在 `start` 到 `end` 区间内的平滑过渡值，0 到 1。
-///
-/// `t` 不大于 `start` 时为 0，不小于 `end` 时为 1，区间两端的变化率为 0。
-pub fn stage(t: f32, start: f32, end: f32) -> f32 {
-    let x = ((t - start) / (end - start)).clamp(0.0, 1.0);
-    x * x * (3.0 - 2.0 * x)
-}
-
-/// 返回显示比例为 `share` 的元素中内容的不透明度，0 到 1。
-///
-/// 比例小于 [`REVEAL_FROM`] 时内容不显示，此后平滑淡入，展开途中内容不与相邻元素重叠。
-pub fn reveal(share: f32) -> f32 {
-    stage(share, REVEAL_FROM, 1.0)
 }
 
 impl App {
@@ -840,5 +698,3 @@ pub(crate) struct Motions {
     pub(crate) caret_motion: Option<caret::CaretMotion>,
 }
 
-#[cfg(test)]
-mod tests;

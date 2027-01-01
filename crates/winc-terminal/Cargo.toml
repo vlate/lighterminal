@@ -16,6 +16,8 @@ winc-core.workspace = true
 winc-emoji.workspace = true
 winc-theme.workspace = true
 cpui-render.workspace = true
+cpui-icons.workspace = true
+unicode-segmentation.workspace = true
 
 [lints]
 workspace = true

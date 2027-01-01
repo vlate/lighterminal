@@ -9,6 +9,7 @@ pub mod line;
 pub mod paint;
 pub mod powerline;
 pub mod shaped;
+pub mod text;
 
 pub use block::{block_parts, draw_block_element};
 pub use line::{
@@ -18,6 +19,7 @@ pub use line::{
 pub use paint::{Colors, Paint, is_shape};
 pub use powerline::draw_powerline;
 pub use shaped::{SHAPED_RUN, draw_shaped_run, joins};
+pub use text::{UiCtx, ellipsize, fit, fit_with, truncate_end};
 
 use cpui_render::Rect;
 use winc_theme::Palette;

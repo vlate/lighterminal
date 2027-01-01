@@ -602,14 +602,24 @@ fn baseline_in(rect: Rect, ascent: f32, descent: f32) -> f32 {
 /// 视觉中心取小写字母中心与大写字母中心的中点，即（x 高度 + 大写高度）÷ 4。按字体的升降部
 /// 高度居中时，界面字体的下沿比上沿短，小写字母比行的中心低约 1 像素，与按几何中心放置的
 /// 关闭按钮、行底色不对齐；按视觉中心居中后，文字、图标和按钮的垂直位置一致。
+/// 返回当前界面文字绘制所用的字号、度量与配色，供共享的排版函数使用。
+pub(crate) fn ui_ctx(app: &App) -> UiCtx<'_> {
+    UiCtx {
+        palette: &app.palette,
+        ui: app.fonts.ui,
+        ui_small: app.fonts.ui_small,
+        x_height: app.metrics.ui.x_height,
+        cap_height: app.metrics.ui.cap_height,
+    }
+}
+
 fn optical_center(app: &App, size: f32) -> f32 {
-    let k = size / app.fonts.ui;
-    (app.metrics.ui.x_height + app.metrics.ui.cap_height) * k / 4.0
+    ui_ctx(app).optical_center(size)
 }
 
 /// 返回字号为 `size` 的界面文本在 `row` 内垂直居中时的基线 y 坐标（逻辑像素，取整）。
-fn ui_baseline(app: &App, row: Rect, size: f32) -> f32 {
-    (row.y + row.h / 2.0 + optical_center(app, size)).round()
+pub(crate) fn ui_baseline(app: &App, row: Rect, size: f32) -> f32 {
+    ui_ctx(app).baseline(row, size)
 }
 
 /// 返回与 `row` 内字号为 `size` 的界面文本对齐的图标中心 y 坐标（逻辑像素）：文本的视觉中心，
@@ -617,8 +627,7 @@ fn ui_baseline(app: &App, row: Rect, size: f32) -> f32 {
 ///
 /// 结果取整到 0.5 逻辑像素：缩放倍数为 2 时，结果落在整数物理像素上，线条边缘清晰。
 fn icon_center_y(app: &App, row: Rect, size: f32) -> f32 {
-    let center = ui_baseline(app, row, size) - optical_center(app, size);
-    (center * 2.0).round() / 2.0
+    ui_ctx(app).icon_center_y(row, size)
 }
 
 /// 返回与 `row` 内界面文本 `text` 对齐的图标中心 y 坐标（逻辑像素）：含全角字符时对齐汉字的
@@ -645,8 +654,7 @@ fn label(
     color: Color,
     clip: Rect,
 ) -> f32 {
-    let baseline = ui_baseline(app, row, size);
-    frame.text(Font::ui(size), (x, baseline), text, color, clip)
+    ui_ctx(app).label(frame, size, (x, row), text, color, clip)
 }
 
 /// 在 `row` 内垂直居中绘制一段字号为 `size` 的编辑区字体（等宽）文本，返回文本末尾的 x 坐标。
@@ -887,7 +895,7 @@ fn ui_text(
     color: Color,
     clip: Rect,
 ) -> f32 {
-    label(frame, app, app.fonts.ui, (x, row), text, color, clip)
+    ui_ctx(app).ui_text(frame, x, row, text, color, clip)
 }
 
 /// 与 [`ui_text`] 相同，文字倾斜；用于预览标签的名称。
@@ -915,7 +923,7 @@ fn ui_text_small(
     color: Color,
     clip: Rect,
 ) -> f32 {
-    label(frame, app, app.fonts.ui_small, (x, row), text, color, clip)
+    ui_ctx(app).ui_text_small(frame, x, row, text, color, clip)
 }
 
 /// 返回列表行（文件树、搜索结果）的底色；不需要底色时返回 `None`。
@@ -1175,23 +1183,7 @@ fn draw_thumb(frame: &mut Frame<'_>, p: &Palette, thumb: Rect, look: ThumbLook) 
     frame.rounded(thumb, radius, look.color(p.scrollbar, p.scrollbar_active));
 }
 
-/// 把字号为 `size` 的界面文本截短到 `max`（逻辑像素）以内，超出时从末尾截断并接上「…」。
-///
-/// 保留开头部分，「…」前不留空白。项目名、分支名、提交说明按开头辨认，保留开头即可识别条目。
-fn truncate_end<'a>(frame: &mut Frame<'_>, text: &'a str, size: f32, max: f32) -> Cow<'a, str> {
-    fit(frame, text, size, max, false)
-}
-
-/// 把字号为 `size` 的界面文本截短到 `max`（逻辑像素）以内，超出时从中间截断，保留开头和
-/// 结尾（例如文件扩展名）。
-pub(crate) fn ellipsize<'a>(
-    frame: &mut Frame<'_>,
-    text: &'a str,
-    size: f32,
-    max: f32,
-) -> Cow<'a, str> {
-    fit(frame, text, size, max, true)
-}
+pub(crate) use winc_terminal::render::{UiCtx, ellipsize, fit, fit_with, truncate_end};
 
 /// 为需要区分的路径预留最多一半行宽。
 fn recent_parent_space(frame: &mut Frame<'_>, parent: &Parent, size: f32, width: f32) -> f32 {
@@ -1240,79 +1232,6 @@ fn shorten_path<'a>(frame: &mut Frame<'_>, path: &'a str, size: f32, max: f32) -
         return ellipsize(frame, path, size, max);
     }
     Cow::Owned(format!("{}{file}", ellipsize(frame, dir, size, room)))
-}
-
-/// 把文本截短到 `max`（逻辑像素）宽以内并接上「…」；[`truncate_end`] 与 [`ellipsize`] 的实现。
-///
-/// `middle` 为真时从中间截短（开头比结尾多留一个字素），否则从末尾截短。截短按字素进行
-/// （带肤色修饰或组合字符的 emoji、带声调的字母各算一个字素），不会切开字素。先按各字素的宽度
-/// 之和估出保留几个，再量整段结果校正：整段排版有字距调整，与逐个相加略有出入。从中间截短时
-/// 至少截掉一个字素，避免原文完整却多出「…」。
-fn fit<'a>(
-    frame: &mut Frame<'_>,
-    text: &'a str,
-    size: f32,
-    max: f32,
-    middle: bool,
-) -> Cow<'a, str> {
-    fit_with(frame, text, size, Font::ui, max, middle)
-}
-
-/// 与 [`fit`] 相同，文本的字体为 `font(size)`：界面里的等宽文本用 `Font::mono`。
-fn fit_with<'a>(
-    frame: &mut Frame<'_>,
-    text: &'a str,
-    size: f32,
-    font: fn(f32) -> Font,
-    max: f32,
-    middle: bool,
-) -> Cow<'a, str> {
-    if text.is_empty() || frame.measure(font(size), text) <= max {
-        return Cow::Borrowed(text);
-    }
-    // 每个字素在 `text` 里的字节偏移和宽度。
-    let chars: Vec<(usize, f32)> = text
-        .grapheme_indices(true)
-        .map(|(i, g)| (i, frame.measure(font(size), g)))
-        .collect();
-    let n = chars.len();
-    // 保留 `keep` 个字素时，开头留 `keep - keep / 2` 个、结尾留 `keep / 2` 个；`keep` 每增加 1，
-    // 偶数时开头多一个，奇数时结尾多一个，宽度随 `keep` 单调不减。
-    let added = |keep: usize| match (middle, keep % 2) {
-        (true, 1) => chars[n - 1 - keep / 2].1,
-        (true, _) => chars[keep / 2].1,
-        (false, _) => chars[keep].1,
-    };
-    let limit = if middle { n - 1 } else { n };
-    let (mut keep, mut width) = (0, frame.measure(font(size), "…"));
-    while keep < limit && width + added(keep) <= max {
-        width += added(keep);
-        keep += 1;
-    }
-    let byte = |i: usize| chars.get(i).map_or(text.len(), |c| c.0);
-    let shortened = |keep: usize| {
-        let (head, tail) = if middle {
-            (keep - keep / 2, keep / 2)
-        } else {
-            (keep, 0)
-        };
-        // 「…」前面不留空白（截在两个词之间时开头会以空格结尾）。
-        let (head, tail) = (text[..byte(head)].trim_end(), &text[byte(n - tail)..]);
-        format!("{head}…{tail}")
-    };
-    let mut out = shortened(keep);
-    while keep > 0 && frame.measure(font(size), &out) > max {
-        keep -= 1;
-        out = shortened(keep);
-    }
-    while keep < limit {
-        let longer = shortened(keep + 1);
-        if frame.measure(font(size), &longer) > max {
-            break;
-        }
-        (keep, out) = (keep + 1, longer);
-    }
-    Cow::Owned(out)
 }
 
 /// 渐隐的不透明度曲线上取点的位置：5 个点之间线性插值，近似平方曲线，中段变化更快。

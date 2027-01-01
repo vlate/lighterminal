@@ -17,11 +17,11 @@ mod color_scheme;
 mod crash;
 mod credentials;
 mod elevated;
-mod field;
+pub(crate) use winc_terminal::field;
 mod frame_log;
 #[cfg(all(unix, not(target_os = "macos")))]
 mod gnome;
-mod icons;
+pub(crate) use winc_terminal::icons;
 mod instance;
 #[cfg(target_os = "macos")]
 mod large_alloc;
