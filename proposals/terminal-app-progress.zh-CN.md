@@ -2,7 +2,7 @@
 
 记录日期：2027-01-01
 工作分支：`feat/terminal-only-app`（`dev` 为原基线，未被改写）
-暂停位置：**A3 完成、B1 开始前**（2027-01-01 续作后已完成 A2、A3）
+暂停位置：**B1 完成、B2 开始前**（2027-01-01 续作后已完成 A2、A3、B1）
 
 ## 已确定的执行路线与环境
 
@@ -97,6 +97,34 @@ cargo clippy --locked -p winc-image -p winc-preview -p winc-terminal \
 云端磁盘维护：Codespace `target/debug/incremental` 曾涨至 11 GB 导致磁盘写满，
 已清理该增量缓存（不影响源码与功能），空间恢复到 11 GB 可用。
 
+### B1 阶段：输入与剪贴板（已完成可下沉部分）
+
+- `winc-terminal::input`：与窗口库无关的按键编码。
+  - `OptionAsMeta`、`Modifiers`、`Named`、`KeyInput`，`mods` 按平台与配置决定 ⌥ 是否视为
+    Meta，`shifted` 处理 ⇧ 与美式键盘字符对应。
+  - `encode_key` 统一处理主屏行编辑快捷键（⌥←/⌥→/⌥⌫ 与 macOS 的 ⌘←/⌘→/⌘⌫）、备用屏与
+    键盘协议下的原样编码，以及具名键、字符键、文字输入的编码；附 5 项单元测试。
+  - `winc-app` 的 `terminal/keys.rs` 改为只做 winit 事件到 `KeyInput` 的转换与修饰键采集，
+    `terminal_mods` 委托共享的 `mods`。
+- `winc-terminal::paste`：`shell_safe`、`shell_quote`、`windows_quote`（含原有测试），
+  `winc-app` 的 `terminal/editor.rs` 重导出，拖放与上传文件名共用同一套规则。
+- `winc-terminal::host`：`TerminalHost` 宿主接口（重绘、焦点、提示、闪现、读剪贴板、写剪贴板）
+  与 `NoticeKind`；`winc-app` 新增 `terminal/host.rs` 为 `App` 实现该接口，并把
+  `lifecycle/notice.rs` 的 `NoticeKind` 改为重导出。
+- 仍留在 `winc-app` 的部分（需要面板状态机或文件系统，随 B3/C 阶段迁出）：
+  `pointer.rs`（选字与鼠标上报依赖 `TerminalPanel` 和视图几何）、`paste.rs` 的目标位置判断
+  （`Destination` 依赖远端/WSL 探测）、`local_paste.rs` 的 PNG 落盘与旧文件清理（依赖文件系统
+  抽象与缓存目录）。
+
+B1 云端验证（提交 `300da9b0f`）：
+
+```bash
+cargo fmt --all --check
+cargo test --locked -p winc-terminal --lib            # 17 项通过（原 11 项 + input 5 项 + paste 1 项）
+cargo test --locked -p winc-app --lib terminal        # 77 项通过（1 项路径引号测试迁至共享层）
+cargo clippy --locked -p winc-terminal -p winc-app --all-targets -- -D warnings  # 通过
+```
+
 ## 已确定的工作计划（待执行）
 
 每阶段完成后统一在云端执行上述 4 条验证命令，并确保原应用终端功能不回归。
@@ -107,11 +135,12 @@ cargo clippy --locked -p winc-image -p winc-preview -p winc-terminal \
 | A1 | 已完成 | 标签/分栏/列表几何、位置识别、shell 解析、时长/重跑/光标纯逻辑下沉 |
 | A2 | 已完成 | `find.rs` 的 `winc_editor::TextSearch` 与查找时间片下沉到 `winc-search` / `winc-terminal::find` |
 | A3 | 已完成 | `images.rs` 的 OSC 52 图片解码拆到 `winc-image`，由 `winc-terminal::images` 重导出 |
-| B1 | 待开始 | 输入与剪贴板（`keys.rs`、`pointer.rs`、`paste.rs`、`local_paste.rs`）+ `TerminalHost` 宿主接口 |
+| B1 | 已完成 | `keys.rs` 按键编码、`paste` 路径引号下沉到 `winc-terminal::input` / `paste`；新增 `TerminalHost` 与 `NoticeKind` 并为 `App` 实现 |
 | B2 | 待开始 | 绘制层（`view/terminal/grid.rs`、`list.rs`、`tabs.rs`、`powerline.rs`）+ `RenderCtx` |
 | B3 | 待开始 | 面板状态机（`terminal.rs` `TerminalPanel`、`groups.rs`、`docks.rs`、`area.rs`、`session.rs`） |
 | C1 | 待开始 | `helper.rs` 启动流程（WSL 分支改为注入回调）、`python.rs` |
 | C2 | 待开始 | `crates/lighterminal` 改为最小宿主：窗口、事件循环、主题/字体、隔离配置 |
 | C3 | 待开始 | 依赖裁剪并验证二进制不再含编辑器/Git/LSP/预览代码；Windows x64 便携包含 `winc-pty.exe` |
 
-暂停前未开始任何 B1 改动，当前分支工作区干净，随时可从 B1 继续。
+B1 已完成的共享层改动与云端验证见上；当前分支工作区干净，可从 B2（绘制层
+`view/terminal/*` 与 `RenderCtx`）继续。
