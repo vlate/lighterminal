@@ -2,7 +2,7 @@
 
 记录日期：2027-01-01
 工作分支：`feat/terminal-only-app`（`dev` 为原基线，未被改写）
-暂停位置：**B2 网格绘制与共享界面原语完成，标签栏/竖向列表的绘制与状态待迁出**（已完成 A2、A3、B1、B2 网格部分与界面原语）
+暂停位置：**B2 绘制层完成，进入 B3 面板状态机**（已完成 A1–A3、B1、B2）
 
 ## 已确定的执行路线与环境
 
@@ -197,14 +197,28 @@ cargo clippy --locked -p winc-terminal -p winc-app --all-targets -- -D warnings 
   `cargo test --locked -p winc-app --lib terminal`、
   `cargo clippy --locked -p winc-terminal -p winc-app --all-targets -- -D warnings`。
 
-仍留在 `winc-app` 的绘制层（下一轮继续 B2）：
+### B2 续 3：单行输入框与标签栏排版下沉（已完成）
 
-- `draw_bar_field` / `draw_single_line_field`：依赖 `app.palette`、`fonts.ui`、`ime` 与
-  闪烁登记，下一步以 `FieldCtx`（配色、字号、`preedit`、组字光标位置、闪烁可见性与登记回调）
-  下沉到 `winc-terminal`。
-- `view/terminal/tabs.rs`、`list.rs`、`view/terminal.rs` 的标签栏/列表绘制：依赖应用层
-  命中区 `Hits`、悬停状态 `Hover`/`HeaderHit`、焦点、`ime` 与 `TermTab` 等面板模型
-  （随 B3 迁出）；待输入框原语下沉后再迁出排版遍历逻辑。
+- 新增 `winc-terminal::field::draw`：`FieldCtx`（界面文字度量、`preedit`、组字光标位置、
+  闪烁可见性）、`draw_single_line`、`draw_field_caret`、`draw_mask`、`grapheme_widths` 与
+  相关宽度常量；`winc-app` 的 `draw_bar_field`、`draw_form_field` 改为薄委托，闪烁矩形登记
+  以回调传入，输入框绘制不再依赖 `App`。
+- `winc-terminal::render::chrome` 增加 `TAB_H`、`TAB_PAD_X`、`TAB_DOT`、`TAB_TEXT_X`
+  与 `tab_width`；`winc-app/src/view/terminal.rs` 改为重导出。
+- `Strip` 增加 `layout_horizontal`（标签宽度、滚动与当前标签显形）与 `layout_vertical`
+  （条目高度、滚动与当前行显形）；`view/terminal/tabs.rs`、`list.rs` 改为调用共享计算，
+  不再自带滚动排版代码。
+- 云端验证（提交 `c1467f826`、`a73dcb70b`、`d5afd32aa`、`318d4fa4a`、
+  `bad61ccd7`、`3cc52688c`）：`cargo fmt --all --check`、
+  `cargo test --locked -p winc-terminal --lib`（21 项）、
+  `cargo test --locked -p winc-app --lib terminal`（76 项）、
+  `cargo clippy --locked -p winc-terminal -p winc-app --all-targets -- -D warnings` 全通过。
+
+仍留在 `winc-app` 的绘制层：
+
+- `view/terminal/tabs.rs`、`list.rs`、`view/terminal.rs` 的标签栏/列表绘制遍历：依赖应用层
+  命中区 `Hits`、悬停状态 `Hover`/`HeaderHit`、焦点、`ime`、辅助标签与 `TermTab` 等面板模型；
+  这些类型将随 B3 的面板状态机一起下沉，再由共享绘制层使用。
 
 B2 云端验证（提交 `175aa6639`）：
 
@@ -226,12 +240,12 @@ cargo clippy --locked -p winc-terminal -p winc-app --all-targets -- -D warnings 
 | A2 | 已完成 | `find.rs` 的 `winc_editor::TextSearch` 与查找时间片下沉到 `winc-search` / `winc-terminal::find` |
 | A3 | 已完成 | `images.rs` 的 OSC 52 图片解码拆到 `winc-image`，由 `winc-terminal::images` 重导出 |
 | B1 | 已完成 | `keys.rs` 按键编码、`paste` 路径引号下沉到 `winc-terminal::input` / `paste`；新增 `TerminalHost` 与 `NoticeKind` 并为 `App` 实现 |
-| B2 | 进行中 | 绘制层：网格与 `RenderCtx`、`field`、`icons`、`animation`、`render::text`、`render::chrome`、`animation::strip` 已下沉；`draw_bar_field` 与 `tabs.rs`/`list.rs` 绘制仍待迁出 |
+| B2 | 已完成 | 绘制层：网格与 `RenderCtx`、`field`（含单行输入绘制）、`icons`、`animation`（含 `Strip`）、`render::text`、`render::chrome` 与标签栏滚动排版已下沉；`tabs.rs`/`list.rs` 的遍历绘制随 B3 面板模型迁出 |
 | B3 | 待开始 | 面板状态机（`terminal.rs` `TerminalPanel`、`groups.rs`、`docks.rs`、`area.rs`、`session.rs`） |
 | C1 | 待开始 | `helper.rs` 启动流程（WSL 分支改为注入回调）、`python.rs` |
 | C2 | 待开始 | `crates/lighterminal` 改为最小宿主：窗口、事件循环、主题/字体、隔离配置 |
 | C3 | 待开始 | 依赖裁剪并验证二进制不再含编辑器/Git/LSP/预览代码；Windows x64 便携包含 `winc-pty.exe` |
 
-B2 的标签绘制原语与 `Strip` 动画状态已完成并推送。下一步继续 B2：
-以 `FieldCtx` 下沉单行输入框绘制（`draw_bar_field`），再迁出 `tabs.rs` 与 `list.rs`
-的排版与绘制。
+B2 标题：共享绘制原语、单行输入框与 `Strip` 滚动排版已完成并推送，当前云端与本地同步在
+`3cc52688c`，4 项验证全绿。下一步进入 B3：先下沉面板状态机中宿主无关的分组/终端模型，
+再迁出 `tabs.rs`/`list.rs` 的遍历绘制。
