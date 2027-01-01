@@ -3,9 +3,12 @@
 pub mod blocks;
 pub mod cursor;
 pub mod find;
+pub mod host;
 pub mod images;
+pub mod input;
 pub mod layout;
 pub mod locate;
+pub mod paste;
 pub mod selection;
 pub mod shells;
 pub mod text;

@@ -2,8 +2,10 @@
 
 use super::*;
 use winc_config::TerminalRightClick;
-
 use winc_keymap::latin;
+use winc_terminal::input::{
+    self as term_input, KeyInput, Modifiers as RawModifiers, Named as TermNamed,
+};
 
 impl App {
     /// 把字节写给正在看的标签里的程序：回到最新的输出；程序的输出到了下一帧马上能发，不等这一帧
@@ -285,149 +287,98 @@ impl App {
         self.paste_files_or_image(id, &cwd, empty)
     }
 
-    /// 返回编码终端按键和鼠标上报时使用的修饰键。
-    ///
-    /// Alt 是否视为 Meta 按平台区分：
-    /// - macOS：⌥ 参与输入字符（如 ⌥e 输入重音符），视为 Meta 的一侧由
-    ///   `terminal.optionAsMeta` 指定。
-    /// - 其他平台：Alt 不参与输入字符，一律视为 Meta；winit 在这些平台上不报告左右 Alt 的状态。
-    ///   `AltGr` 不计入 Alt，按其输入的字符发送。
+    /// 返回编码终端按键和鼠标上报时使用的修饰键（⌥ 是否视为 Meta 按平台与配置决定，见
+    /// [`winc_terminal::input::mods`]）。
     pub(super) fn terminal_mods(&self) -> Mods {
+        term_input::mods(
+            self.terminal_modifiers(),
+            self.option_meta(),
+            cfg!(target_os = "macos"),
+        )
+    }
+
+    /// 返回按键时的修饰键状态（尚未按平台规则换算）。
+    fn terminal_modifiers(&self) -> RawModifiers {
         let m = self.pointer.modifiers;
-        let meta = m.alt_key()
-            && (!cfg!(target_os = "macos")
-                || match self.config.option_as_meta.unwrap_or(OptionAsMeta::Left) {
-                    OptionAsMeta::Left => self.pointer.option_side.0,
-                    OptionAsMeta::Right => self.pointer.option_side.1,
-                    OptionAsMeta::Both => true,
-                    OptionAsMeta::None => false,
-                });
-        Mods {
+        RawModifiers {
             shift: m.shift_key(),
-            alt: meta,
             ctrl: m.control_key(),
+            alt: m.alt_key(),
+            super_: m.super_key(),
+            option_side: self.pointer.option_side,
+        }
+    }
+
+    /// 按配置返回哪一侧的 ⌥ 当 Meta 用。
+    fn option_meta(&self) -> term_input::OptionAsMeta {
+        match self.config.option_as_meta.unwrap_or(OptionAsMeta::Left) {
+            OptionAsMeta::Left => term_input::OptionAsMeta::Left,
+            OptionAsMeta::Right => term_input::OptionAsMeta::Right,
+            OptionAsMeta::Both => term_input::OptionAsMeta::Both,
+            OptionAsMeta::None => term_input::OptionAsMeta::None,
         }
     }
 
     /// 把一次按键编码成写给终端的字节；这个键在终端里没有意义时返回 `None`。
     fn encode_terminal_key(&self, event: &KeyEvent, modes: Modes, keyboard: u8) -> Option<Vec<u8>> {
-        let m = self.pointer.modifiers;
-        let option = m.alt_key();
-        let mods = self.terminal_mods();
-
-        // 文本框的按键约定只用于主屏上的行编辑：⌘← ⌘→ 到行首行尾，⌘⌫ 删到行首，⌥← ⌥→ 按词
-        // 移动。备用屏上的程序和启用了键盘协议的程序自行解释这些键，按修饰键原样编码。
-        let editing = !modes.has(Modes::ALT_SCREEN) && keyboard == 0;
-        // 其余带 ⌘ 的组合不是快捷键就不发。
-        if cfg!(target_os = "macos") && m.super_key() {
-            return match &event.logical_key {
-                Key::Named(NamedKey::ArrowLeft) if editing => Some(vec![0x01]),
-                Key::Named(NamedKey::ArrowRight) if editing => Some(vec![0x05]),
-                Key::Named(NamedKey::Backspace) if editing => Some(vec![0x15]),
-                _ => None,
-            };
-        }
-        if option && !mods.ctrl && editing {
-            match &event.logical_key {
-                Key::Named(NamedKey::ArrowLeft) => return Some(b"\x1bb".to_vec()),
-                Key::Named(NamedKey::ArrowRight) => return Some(b"\x1bf".to_vec()),
-                Key::Named(NamedKey::Backspace) => return Some(b"\x1b\x7f".to_vec()),
-                _ => {}
-            }
-        }
-
-        let key = match &event.logical_key {
-            Key::Named(named) => match named {
-                NamedKey::Enter => TermKey::Enter,
-                NamedKey::Tab => TermKey::Tab,
-                NamedKey::Backspace => TermKey::Backspace,
-                NamedKey::Escape => TermKey::Escape,
-                NamedKey::ArrowUp => TermKey::Up,
-                NamedKey::ArrowDown => TermKey::Down,
-                NamedKey::ArrowLeft => TermKey::Left,
-                NamedKey::ArrowRight => TermKey::Right,
-                NamedKey::Home => TermKey::Home,
-                NamedKey::End => TermKey::End,
-                NamedKey::PageUp => TermKey::PageUp,
-                NamedKey::PageDown => TermKey::PageDown,
-                NamedKey::Insert => TermKey::Insert,
-                NamedKey::Delete => TermKey::Delete,
-                NamedKey::Space if mods.ctrl || mods.alt => TermKey::Char(' '),
-                NamedKey::Space => TermKey::Text(" "),
-                NamedKey::F1 => TermKey::F(1),
-                NamedKey::F2 => TermKey::F(2),
-                NamedKey::F3 => TermKey::F(3),
-                NamedKey::F4 => TermKey::F(4),
-                NamedKey::F5 => TermKey::F(5),
-                NamedKey::F6 => TermKey::F(6),
-                NamedKey::F7 => TermKey::F(7),
-                NamedKey::F8 => TermKey::F(8),
-                NamedKey::F9 => TermKey::F(9),
-                NamedKey::F10 => TermKey::F(10),
-                NamedKey::F11 => TermKey::F(11),
-                NamedKey::F12 => TermKey::F(12),
-                _ => return None,
-            },
-            _ if mods.ctrl || mods.alt => {
-                // ⌃、Meta 要的是键上的字符：⌥ 已经把它变成了别的字（⌥b 是 ∫），用不含修饰键的
-                // 那个，再补上 ⇧。
-                let Key::Character(base) = event.key_without_modifiers() else {
-                    return None;
-                };
-                let c = latin(base.chars().next()?, event.physical_key);
-                // 键盘协议要求发送未加 ⇧ 的键码，⇧ 记在修饰位里。
-                let c = if mods.shift && keyboard == 0 {
-                    shifted(c)
-                } else {
-                    c
-                };
-                TermKey::Char(c)
-            }
-            _ => {
-                let text = event.text.as_deref()?;
-                if text.chars().any(char::is_control) {
-                    return None;
-                }
-                let mut bytes = Vec::new();
-                input::encode(TermKey::Text(text), mods, modes, keyboard, &mut bytes);
-                return Some(bytes);
-            }
-        };
+        let key = key_input(event, self.terminal_mods())?;
         let mut bytes = Vec::new();
-        input::encode(key, mods, modes, keyboard, &mut bytes).then_some(bytes)
+        term_input::encode_key(
+            key,
+            self.terminal_modifiers(),
+            self.option_meta(),
+            modes,
+            keyboard,
+            cfg!(target_os = "macos"),
+            &mut bytes,
+        )
+        .then_some(bytes)
     }
 }
 
-/// ⇧ 加上键上的字符（美式键盘的排法）：Meta 组合要发 `ESC !` 这样的字符时用。
-fn shifted(c: char) -> char {
-    const PAIRS: [(char, char); 21] = [
-        ('1', '!'),
-        ('2', '@'),
-        ('3', '#'),
-        ('4', '$'),
-        ('5', '%'),
-        ('6', '^'),
-        ('7', '&'),
-        ('8', '*'),
-        ('9', '('),
-        ('0', ')'),
-        ('-', '_'),
-        ('=', '+'),
-        ('[', '{'),
-        (']', '}'),
-        ('\\', '|'),
-        (';', ':'),
-        ('\'', '"'),
-        (',', '<'),
-        ('.', '>'),
-        ('/', '?'),
-        ('`', '~'),
-    ];
-    if c.is_ascii_lowercase() {
-        return c.to_ascii_uppercase();
+/// 把窗口库的按键事件转换成本模块的按键；不认识的具名键返回 `None`。
+fn key_input<'a>(event: &'a KeyEvent, mods: Mods) -> Option<KeyInput<'a>> {
+    if let Key::Named(named) = &event.logical_key {
+        let named = match named {
+            NamedKey::Enter => TermNamed::Enter,
+            NamedKey::Tab => TermNamed::Tab,
+            NamedKey::Backspace => TermNamed::Backspace,
+            NamedKey::Escape => TermNamed::Escape,
+            NamedKey::ArrowUp => TermNamed::Up,
+            NamedKey::ArrowDown => TermNamed::Down,
+            NamedKey::ArrowLeft => TermNamed::Left,
+            NamedKey::ArrowRight => TermNamed::Right,
+            NamedKey::Home => TermNamed::Home,
+            NamedKey::End => TermNamed::End,
+            NamedKey::PageUp => TermNamed::PageUp,
+            NamedKey::PageDown => TermNamed::PageDown,
+            NamedKey::Insert => TermNamed::Insert,
+            NamedKey::Delete => TermNamed::Delete,
+            NamedKey::Space => TermNamed::Space,
+            NamedKey::F1 => TermNamed::F(1),
+            NamedKey::F2 => TermNamed::F(2),
+            NamedKey::F3 => TermNamed::F(3),
+            NamedKey::F4 => TermNamed::F(4),
+            NamedKey::F5 => TermNamed::F(5),
+            NamedKey::F6 => TermNamed::F(6),
+            NamedKey::F7 => TermNamed::F(7),
+            NamedKey::F8 => TermNamed::F(8),
+            NamedKey::F9 => TermNamed::F(9),
+            NamedKey::F10 => TermNamed::F(10),
+            NamedKey::F11 => TermNamed::F(11),
+            NamedKey::F12 => TermNamed::F(12),
+            _ => return None,
+        };
+        return Some(KeyInput::Named(named));
     }
-    PAIRS
-        .iter()
-        .find(|&&(from, _)| from == c)
-        .map_or(c, |&(_, to)| to)
+    if mods.ctrl || mods.alt {
+        // ⌃、Meta 要的是键上的字符：⌥ 已经把它变成了别的字（⌥b 是 ∫），用不含修饰键的那个，
+        // 再补上 ⇧。
+        let Key::Character(base) = event.key_without_modifiers() else {
+            return None;
+        };
+        let c = latin(base.chars().next()?, event.physical_key);
+        return Some(KeyInput::Char(c));
+    }
+    event.text.as_deref().map(KeyInput::Text)
 }

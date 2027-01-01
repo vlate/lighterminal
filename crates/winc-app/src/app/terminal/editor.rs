@@ -35,46 +35,8 @@ pub(super) fn path_text(path: &Path) -> String {
     }
 }
 
-/// 给 Windows 命令行用的路径：只有字母、数字和 `\ / : . _ -` 时原样，否则用双引号包起来。
-///
-/// Windows 的文件名中不能有 `"`，引号内不需要转义。
-fn windows_quote(path: &str) -> String {
-    let safe = |c: char| c.is_alphanumeric() || matches!(c, '\\' | '/' | ':' | '.' | '_' | '-');
-    if !path.is_empty() && path.chars().all(safe) {
-        path.to_owned()
-    } else {
-        format!("\"{path}\"")
-    }
-}
-
-/// 字符 `c` 在 shell 中是否不需要引号。
-pub(crate) fn shell_safe(c: char) -> bool {
-    c.is_alphanumeric()
-        || matches!(
-            c,
-            '/' | '.' | '_' | '-' | '+' | ',' | ':' | '@' | '%' | '=' | '~'
-        )
-}
-
-/// 给 shell 用的路径：只有安全的字符（[`shell_safe`]）时原样，否则用单引号包起来（里面的
-/// 单引号写成 `'\''`）。
-pub(crate) fn shell_quote(path: &Path) -> String {
-    let text = path.to_string_lossy();
-    if !text.is_empty() && text.chars().all(shell_safe) {
-        return text.into_owned();
-    }
-    let mut out = String::with_capacity(text.len() + 2);
-    out.push('\'');
-    for c in text.chars() {
-        if c == '\'' {
-            out.push_str(r"'\''");
-        } else {
-            out.push(c);
-        }
-    }
-    out.push('\'');
-    out
-}
+/// 给 Windows 命令行用的路径与给 shell 用的路径加引号，规则见 [`winc_terminal::paste`]。
+pub(crate) use winc_terminal::paste::{shell_quote, shell_safe, windows_quote};
 
 impl App {
     /// 模块开着时「在终端中打开」用内置的终端：在 `dir` 新建一个标签。

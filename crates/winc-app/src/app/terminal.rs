@@ -14,6 +14,7 @@ mod editor;
 mod find;
 pub(crate) mod groups;
 mod helper;
+mod host;
 pub(in crate::app) use helper::reported_path;
 pub(crate) mod images;
 mod keys;
@@ -50,7 +51,7 @@ use cpui_render::{Color, Rect};
 use winc_config::{OptionAsMeta, TerminalGroup, TerminalSession};
 use winc_i18n::t;
 use winc_pty::client::{Client, Poll};
-use winc_pty::input::{self, Key as TermKey, Mods};
+use winc_pty::input::{self, Mods};
 use winc_pty::protocol::{Event, FromHelper, MAGIC, Modes, Size, Theme, ToHelper, VERSION};
 
 use super::animation::{Clock, SIDEBAR_ANIMATION};

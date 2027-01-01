@@ -106,19 +106,8 @@ pub enum NoticeAction {
     },
 }
 
-/// 提示的种类，决定提示条左侧的图标和颜色。
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum NoticeKind {
-    /// 说明情况，不需要处理。
-    Info,
-    /// 操作完成。
-    Done,
-    /// 需要用户注意或处理，但操作没有失败。
-    #[default]
-    Warning,
-    /// 操作失败。
-    Error,
-}
+/// 提示的种类，决定提示条左侧的图标和颜色；定义在共享终端 crate，供宿主接口使用。
+pub use winc_terminal::host::NoticeKind;
 
 impl NoticeAction {
     /// 是否这条提示说明的事情正在进行：提示条上显示转动的图标，而不是提醒图标。
