@@ -235,8 +235,11 @@ cargo clippy --locked -p winc-terminal -p winc-app --all-targets -- -D warnings 
 - 新增 `winc-terminal::panel`：`Dock`、`PanelMotion`、`DockState`（展开/最大化/底色过渡）与
   `group_cards`（按份额分栏，含覆盖完整卡片的单元测试）；`winc-app` 的 `app/terminal.rs`、
   `app/terminal/docks.rs`、`app/terminal/groups.rs` 改为重导出或薄委托。
-- 云端验证（提交 `d7d144c26`）：`cargo fmt --all --check`、
-  `cargo test --locked -p winc-terminal --lib`（22 项）、
+- `DockState` 进一步封装动画状态机：`animating`、`set_motion`、`set_bg`；`docks.rs` 的
+  出现/收起、换位置与底色过渡改为调用共享方法，`app/animation.rs` 与
+  `app/editor/editing.rs` 的动画判定改为 `DockState::animating()`。
+- 云端验证（提交 `d7d144c26`、`5ca7fc0a3`）：`cargo fmt --all --check`、
+  `cargo test --locked -j 2 -p winc-terminal --lib`（22 项）、
   `cargo test --locked -j 2 -p winc-app --lib terminal`（76 项）、
   `CARGO_INCREMENTAL=0 cargo clippy --locked -j 1 -p winc-terminal -p winc-app --all-targets -- -D warnings`
   全通过。
@@ -261,6 +264,6 @@ cargo clippy --locked -p winc-terminal -p winc-app --all-targets -- -D warnings 
 | C2 | 待开始 | `crates/lighterminal` 改为最小宿主：窗口、事件循环、主题/字体、隔离配置 |
 | C3 | 待开始 | 依赖裁剪并验证二进制不再含编辑器/Git/LSP/预览代码；Windows x64 便携包含 `winc-pty.exe` |
 
-B2 已完成并推送；B3 已下沉停靠状态与分栏几何，当前云端与本地同步在 `d7d144c26`，
-4 项验证全绿。下一步继续 B3：设计共享终端面板的宿主接口与简化停靠模型，再逐步迁出
-`TerminalPanel`、`TermGroup` 及 `tabs.rs`/`list.rs` 的遍历绘制。
+B2 已完成并推送；B3 已下沉停靠状态、分栏几何与停靠动画状态机，当前云端与本地同步在
+`5ca7fc0a3`，4 项验证全绿。下一步继续 B3：设计共享终端面板的宿主接口与简化停靠模型，
+再逐步迁出 `TerminalPanel`、`TermGroup` 及 `tabs.rs`/`list.rs` 的遍历绘制。
