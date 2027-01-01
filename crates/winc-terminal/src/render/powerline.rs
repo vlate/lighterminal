@@ -1,7 +1,6 @@
 //! Powerline 分隔符（U+E0B0–E0BF）的绘制：按格子的大小绘制，边缘与相邻格子的色块对齐。
 
-use super::*;
-use cpui_render::Stroke;
+use cpui_render::{Color, Frame, Rect, Stroke};
 
 /// 细线分隔符的线宽（逻辑像素），与下划线相同。
 const LINE: f32 = 1.0;
@@ -53,13 +52,7 @@ fn outline(c: char) -> Option<Vec<(f32, f32)>> {
 /// 在格子 `at` 内绘制 Powerline 分隔符 `c`；其他字符不绘制并返回假。
 ///
 /// 字体的字形通常低于行高，直接绘制时相邻格子的色块在分隔符的上下露出。
-pub(super) fn draw_powerline(
-    frame: &mut Frame<'_>,
-    c: char,
-    at: Rect,
-    color: Color,
-    clip: Rect,
-) -> bool {
+pub fn draw_powerline(frame: &mut Frame<'_>, c: char, at: Rect, color: Color, clip: Rect) -> bool {
     if let Some(points) = outline(c) {
         let point = |(x, y): (f32, f32)| (at.x + x * at.w, at.y + y * at.h);
         let lines = points.windows(2).map(|pair| {

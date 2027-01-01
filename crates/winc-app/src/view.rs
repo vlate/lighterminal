@@ -8,7 +8,7 @@
 use std::borrow::Cow;
 use std::ops::Range;
 
-use cpui_render::{Color, ColorStop, Font, Frame, GradientShape, Rect, Stroke};
+use cpui_render::{Color, ColorStop, Font, Frame, GradientShape, Rect};
 use unicode_segmentation::UnicodeSegmentation;
 use winc_editor::EntryKind;
 use winc_i18n::t;
@@ -1356,44 +1356,7 @@ fn fade_down(app: &App, frame: &mut Frame<'_>, rect: Rect, color: Color) {
     fade_along(app.has_wallpaper(), frame, rect, color, 180.0);
 }
 
-/// 文字装饰线（波浪下划线、删除线）的线宽（逻辑像素，1）。
-const TEXT_LINE_WIDTH: f32 = 1.0;
-
-/// 波浪下划线每一笔的水平跨度（逻辑像素，2），即半个周期。
-///
-/// 每笔在上下两个高度之间斜行，相邻两笔方向相反，连成周期 4、高 2 的折线，在常见字号下起伏清楚。
-const CURLY_STEP: f32 = 2.0;
-
-/// 在 `x0..x1`（逻辑像素）、上沿为 `y` 处绘制波浪下划线，线宽 [`TEXT_LINE_WIDTH`]，折线在
-/// `y - 0.5` 与 `y + 1.5` 之间起伏，中线与同一位置 1 像素高的直线下划线重合。
-///
-/// 只为落在 `clip` 左右范围内的部分生成线段，一行很宽时不按整段分配。波形的相位从 `x0` 起算，
-/// 裁剪位置变化时波形不错动。
-fn draw_curly_underline(
-    frame: &mut Frame<'_>,
-    (x0, x1): (f32, f32),
-    y: f32,
-    color: Color,
-    clip: Rect,
-) {
-    let start = x0.max(clip.x);
-    let end = x1.min(clip.right());
-    let first = x0 + ((start - x0) / CURLY_STEP).floor() * CURLY_STEP;
-    let wave: Vec<Stroke> = (0..)
-        .map(|i| first + i as f32 * CURLY_STEP)
-        .take_while(|&x| x < end)
-        .map(|x| {
-            let up = ((x - x0) / CURLY_STEP).round() as i64 % 2 == 0;
-            let (a, b) = if up {
-                (y + 1.5, y - 0.5)
-            } else {
-                (y - 0.5, y + 1.5)
-            };
-            Stroke::Line(x, a, (x + CURLY_STEP).min(x1), b)
-        })
-        .collect();
-    frame.stroke(&wave, TEXT_LINE_WIDTH, color, clip);
-}
+pub(crate) use winc_terminal::render::{CURLY_STEP, TEXT_LINE_WIDTH, draw_curly_underline};
 
 /// 键帽文字两侧各留 7 个逻辑像素。
 fn keycap_width(app: &App, frame: &mut Frame<'_>, key: &str) -> f32 {

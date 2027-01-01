@@ -11,7 +11,6 @@ mod debug;
 pub(in crate::view) use debug::{STATUS_CHROME, STATUS_DOT, STATUS_GAP, STATUS_PAD};
 mod grid;
 mod list;
-mod powerline;
 mod problems;
 mod tabs;
 
@@ -35,7 +34,7 @@ use crate::app::terminal::{
     BAND_X, BlockHit, Dock, FIND_OPTIONS_MIN, FindPart, HeaderHit, TabEnd, TermTab, ViewRow,
     format_duration, header_height, tab_inset,
 };
-use winc_theme::{BUTTON, BUTTON_GAP, BUTTON_SMALL, RADIUS_TAB, TOGGLE_W, readable};
+use winc_theme::{BUTTON, BUTTON_GAP, BUTTON_SMALL, RADIUS_TAB, TOGGLE_W};
 
 /// 标签栏上一个标签的高度（逻辑像素），与编辑区的标签相同。
 const TAB_H: f32 = winc_theme::TAB_HEIGHT;
@@ -398,12 +397,20 @@ fn draw_content(app: &mut App, frame: &mut Frame<'_>, focused: bool) {
 
     let (cell, lh) = (app.metrics.terminal_cell, app.fonts.terminal_line_height);
     let (ascent, descent) = (app.metrics.terminal.ascent, app.metrics.terminal.descent);
-    let colors = Colors {
-        p,
-        reverse: tab.modes.has(Modes::REVERSE),
-        min: app.terminal_contrast(),
-        bright: app.config.terminal_bold_is_bright == Some(true),
+    let ctx = RenderCtx {
+        palette: p,
+        cell,
+        font_size: app.fonts.terminal,
+        x_height: app.metrics.terminal.x_height,
+        ascent,
+        descent,
+        ligatures: app.config.editor_font_ligatures == Some(true),
     };
+    let colors = ctx.colors(
+        tab.modes.has(Modes::REVERSE),
+        app.terminal_contrast(),
+        app.config.terminal_bold_is_bright == Some(true),
+    );
     // 整屏反色时默认底色同样反转；标签栏属于面板，不反转。
     if colors.reverse {
         let top = card.y + header_height(card);
@@ -480,7 +487,7 @@ fn draw_content(app: &mut App, frame: &mut Frame<'_>, focused: bool) {
             }
         }
         let baseline = baseline_in(row, ascent, descent);
-        draw_line(app, frame, &colors, line, row, baseline, &marks, view);
+        draw_line(&ctx, frame, &colors, line, row, baseline, &marks, view);
         // 按住 ⌘ 时鼠标下的链接：强调色的下划线。
         if let Some(link) = app
             .terminal
@@ -506,7 +513,7 @@ fn draw_content(app: &mut App, frame: &mut Frame<'_>, focused: bool) {
         draw_images(frame, tab, grid, view, (cell, lh), (first, origin), false);
     }
     if let Some(block) = tab.sticky() {
-        draw_sticky(app, frame, tab, &colors, block, card);
+        draw_sticky(app, frame, &ctx, tab, &colors, block, card);
     }
     if let Some(find) = find {
         draw_find_marks(frame, app, tab, find, card, view);
@@ -553,7 +560,23 @@ fn draw_content(app: &mut App, frame: &mut Frame<'_>, focused: bool) {
         let baseline = baseline_in(at, ascent, descent);
         anchor = draw_preedit(app, frame, (start, y), baseline, view).unwrap_or(start);
     } else if cursor.visible && tab.settle.is_none() {
-        draw_cursor(app, frame, &colors, tab, at, focused, view);
+        let (shape, blink) = app.terminal_cursor(cursor);
+        let look = CursorLook {
+            shape,
+            blink,
+            visible: app.blink.visible,
+        };
+        draw_cursor(
+            &ctx,
+            frame,
+            &colors,
+            look,
+            usize::from(cursor.col),
+            Some(line),
+            at,
+            focused,
+            view,
+        );
     }
     if focused {
         // 候选窗对齐组字中的光标，没有光标时对齐组字文字的左边；超出左边界时对齐可见范围。
@@ -707,6 +730,7 @@ fn draw_outcome(
 fn draw_sticky(
     app: &App,
     frame: &mut Frame<'_>,
+    ctx: &RenderCtx<'_>,
     tab: &TermTab,
     colors: &Colors<'_>,
     index: usize,
@@ -742,7 +766,7 @@ fn draw_sticky(
     );
     match tab.sticky_line(index) {
         Some(line) => {
-            draw_line(app, frame, colors, line, row, baseline, &[], clip);
+            draw_line(ctx, frame, colors, line, row, baseline, &[], clip);
             draw_outcome(app, frame, block, line, row, clip);
         }
         None => {

@@ -12,6 +12,9 @@ homepage.workspace = true
 winc-pty.workspace = true
 winc-search.workspace = true
 winc-image.workspace = true
+winc-core.workspace = true
+winc-emoji.workspace = true
+winc-theme.workspace = true
 cpui-render.workspace = true
 
 [lints]

@@ -9,6 +9,7 @@ pub mod input;
 pub mod layout;
 pub mod locate;
 pub mod paste;
+pub mod render;
 pub mod selection;
 pub mod shells;
 pub mod text;
