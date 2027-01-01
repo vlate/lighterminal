@@ -8,7 +8,7 @@
 use std::borrow::Cow;
 use std::ops::Range;
 
-use cpui_render::{Color, ColorStop, Font, Frame, GradientShape, Rect};
+use cpui_render::{Color, ColorStop, Font, Frame, GradientShape, Rect, Stroke};
 use unicode_segmentation::UnicodeSegmentation;
 use winc_editor::EntryKind;
 use winc_i18n::t;
