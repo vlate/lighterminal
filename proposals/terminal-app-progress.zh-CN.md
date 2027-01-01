@@ -2,7 +2,7 @@
 
 记录日期：2027-01-01
 工作分支：`feat/terminal-only-app`（`dev` 为原基线，未被改写）
-暂停位置：**A1 完成、A2 开始前**
+暂停位置：**A3 完成、B1 开始前**（2027-01-01 续作后已完成 A2、A3）
 
 ## 已确定的执行路线与环境
 
@@ -65,6 +65,38 @@ cargo test --locked -p winc-app --lib terminal                      # 78 项通�
 cargo clippy --locked -p winc-terminal -p winc-app --all-targets -- -D warnings  # 通过
 ```
 
+### A2 阶段：查找匹配器下沉（已完成）
+
+- `TextSearch` 与 `FIRST_SLICE`、`SLICE` 时间片从 `winc-editor` 移入 `winc-search`
+  （`src/text_search.rs`），`winc-editor` 保留同名重导出，外部 API 不变。
+- `winc-terminal::find` 重导出这组共享查找接口；`winc-app/src/app/terminal/find.rs`
+  不再依赖 `winc_editor`。
+
+### A3 阶段：终端图片解码解耦（已完成）
+
+- 新增 `crates/winc-image`：从 `winc-preview/src/image.rs` 拆出 `Pixels`、PNG/JPEG/GIF/
+  WebP/BMP/ICO 解码、`inflate_zlib`、`resize`、`size_label`、`resample.rs` 与 macOS
+  `imageio.rs`（约 1030 行）。
+- `winc-preview::image` 改为委托并重导出 `winc-image`，移除 `png`/`zune-jpeg`/
+  `image-webp` 直接依赖；原有图片预览与测试保持一致。
+- `winc-terminal::images` 重导出共享接口；`winc-app/src/app/terminal/images.rs`
+  不再依赖 `winc_preview`。
+
+A2/A3 云端验证（提交 `cc09bd38c`）：
+
+```bash
+cargo fmt --all --check
+cargo test --locked -p winc-image                     # 通过
+cargo test --locked -p winc-terminal --lib            # 11 项通过
+cargo test --locked -p winc-preview image::tests      # 4 项通过
+cargo test --locked -p winc-app --lib terminal        # 78 项通过
+cargo clippy --locked -p winc-image -p winc-preview -p winc-terminal \
+  -p winc-search -p winc-editor -p winc-app --all-targets -- -D warnings  # 通过
+```
+
+云端磁盘维护：Codespace `target/debug/incremental` 曾涨至 11 GB 导致磁盘写满，
+已清理该增量缓存（不影响源码与功能），空间恢复到 11 GB 可用。
+
 ## 已确定的工作计划（待执行）
 
 每阶段完成后统一在云端执行上述 4 条验证命令，并确保原应用终端功能不回归。
@@ -73,8 +105,8 @@ cargo clippy --locked -p winc-terminal -p winc-app --all-targets -- -D warnings 
 | --- | --- | --- |
 | C | 已完成 | 边界耦合清单、宿主接口草案、云端绿色基线 |
 | A1 | 已完成 | 标签/分栏/列表几何、位置识别、shell 解析、时长/重跑/光标纯逻辑下沉 |
-| A2 | 待开始 | `find.rs` 的 `winc_editor::TextSearch` 下沉为共享文字搜索工具 |
-| A3 | 待开始 | `images.rs` 的 OSC 52 图片解码从 `winc_preview::image` 移出 |
+| A2 | 已完成 | `find.rs` 的 `winc_editor::TextSearch` 与查找时间片下沉到 `winc-search` / `winc-terminal::find` |
+| A3 | 已完成 | `images.rs` 的 OSC 52 图片解码拆到 `winc-image`，由 `winc-terminal::images` 重导出 |
 | B1 | 待开始 | 输入与剪贴板（`keys.rs`、`pointer.rs`、`paste.rs`、`local_paste.rs`）+ `TerminalHost` 宿主接口 |
 | B2 | 待开始 | 绘制层（`view/terminal/grid.rs`、`list.rs`、`tabs.rs`、`powerline.rs`）+ `RenderCtx` |
 | B3 | 待开始 | 面板状态机（`terminal.rs` `TerminalPanel`、`groups.rs`、`docks.rs`、`area.rs`、`session.rs`） |
@@ -82,4 +114,4 @@ cargo clippy --locked -p winc-terminal -p winc-app --all-targets -- -D warnings 
 | C2 | 待开始 | `crates/lighterminal` 改为最小宿主：窗口、事件循环、主题/字体、隔离配置 |
 | C3 | 待开始 | 依赖裁剪并验证二进制不再含编辑器/Git/LSP/预览代码；Windows x64 便携包含 `winc-pty.exe` |
 
-暂停前未开始任何 A2 改动，当前分支工作区干净，随时可从 A2 继续。
+暂停前未开始任何 B1 改动，当前分支工作区干净，随时可从 B1 继续。
