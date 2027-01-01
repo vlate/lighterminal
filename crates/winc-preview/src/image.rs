@@ -11,8 +11,8 @@ use std::sync::Arc;
 
 use crate::svg::Drawing;
 
-pub use winc_image::{Pixels, decode_bytes, inflate_zlib, resize, size_label};
 pub(crate) use winc_image::{FULL, KEEP_MAX, PIXELS_MAX, decode, resample, shrink_webp, sniff};
+pub use winc_image::{Pixels, decode_bytes, inflate_zlib, resize, size_label};
 
 mod animation;
 pub use animation::Gif;

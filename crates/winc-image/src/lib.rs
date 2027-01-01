@@ -35,14 +35,14 @@ pub struct Pixels {
 
 impl Pixels {
     /// 坐标处的像素，返回预乘不透明度的 RGBA，分量范围为 0..=255；越界时取最近的边缘。
-    pub(crate) fn texel(&self, x: isize, y: isize) -> [f32; 4] {
+    pub fn texel(&self, x: isize, y: isize) -> [f32; 4] {
         let x = x.clamp(0, self.width as isize - 1) as usize;
         let y = y.clamp(0, self.height as isize - 1) as usize;
         premultiply(&self.rgba.as_chunks::<4>().0[y * self.width as usize + x])
     }
 
     /// 按双线性插值取预乘的颜色。坐标相对图片左上角，第一个像素的中心为 (0.5, 0.5)。
-    pub(crate) fn bilinear(&self, u: f32, v: f32) -> [f32; 4] {
+    pub fn bilinear(&self, u: f32, v: f32) -> [f32; 4] {
         bilinear(|x, y| self.texel(x, y), u, v)
     }
 

@@ -7,8 +7,8 @@
 use std::cell::RefCell;
 use std::collections::HashMap;
 
-use winc_terminal::images::Pixels;
 use winc_pty::protocol::{GraphicsEvent, ImageDelete, ImageFormat, ImagePlacement};
+use winc_terminal::images::Pixels;
 
 /// 单个终端标签最多保留的解码后位图字节数（16 MiB，含缩略图）。
 const MAX_TAB_IMAGE_BYTES: usize = 16 << 20;
