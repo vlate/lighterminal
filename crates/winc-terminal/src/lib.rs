@@ -3,6 +3,7 @@
 pub mod blocks;
 pub mod cursor;
 pub mod find;
+pub mod images;
 pub mod layout;
 pub mod locate;
 pub mod selection;

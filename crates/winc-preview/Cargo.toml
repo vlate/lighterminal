@@ -10,10 +10,8 @@ homepage.workspace = true
 
 [dependencies]
 memchr.workspace = true
-png.workspace = true
-zune-jpeg.workspace = true
+winc-image.workspace = true
 gif.workspace = true
-image-webp.workspace = true
 roxmltree.workspace = true
 # 读 xlsx（zip 压缩包）中 deflate 压缩的文件；png 已经用到同一版本，不多出新的 crate。
 miniz_oxide = { version = "0.8", default-features = false, features = ["with-alloc"] }

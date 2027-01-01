@@ -105,7 +105,7 @@ impl Axis {
 ///
 /// 条件：两边都不大于原图、不是两边都相等，且都大于原图的一半。缩小得更多时，平均已经够用，也
 /// 更快。没有缩小的一边的像素原样保留。
-pub(super) fn downscaled(src: &Pixels, width: u32, height: u32) -> Option<Pixels> {
+pub fn downscaled(src: &Pixels, width: u32, height: u32) -> Option<Pixels> {
     let (w, h) = (width.max(1) as usize, height.max(1) as usize);
     let (sw, sh) = (src.width as usize, src.height as usize);
     if w > sw || h > sh || (w, h) == (sw, sh) || w * 2 <= sw || h * 2 <= sh {

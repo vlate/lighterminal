@@ -1,13 +1,13 @@
 //! 终端内联图片（Kitty 图形协议）的解码、LRU 缓存与放置状态。
 //!
-//! 像素解码复用 `winc_preview::image`，单个终端标签的图片位图总内存受 [`MAX_TAB_IMAGE_BYTES`]
+//! 像素解码复用 `winc_terminal::images`，单个终端标签的图片位图总内存受 [`MAX_TAB_IMAGE_BYTES`]
 //! 限制；滚出回滚缓冲、收到 `a=d` 或清屏时立即释放不再被引用的位图。缩小绘制时惰性生成的
 //! 缩略图（[`TermImage::scaled`]）计入同一上限。
 
 use std::cell::RefCell;
 use std::collections::HashMap;
 
-use winc_preview::image::Pixels;
+use winc_terminal::images::Pixels;
 use winc_pty::protocol::{GraphicsEvent, ImageDelete, ImageFormat, ImagePlacement};
 
 /// 单个终端标签最多保留的解码后位图字节数（16 MiB，含缩略图）。
@@ -42,7 +42,7 @@ impl TermImage {
                 .as_ref()
                 .is_some_and(|p| p.width == phys_w && p.height == phys_h);
             if !hit {
-                *slot = Some(winc_preview::image::resize(&self.pixels, phys_w, phys_h));
+                *slot = Some(winc_terminal::images::resize(&self.pixels, phys_w, phys_h));
             }
             if let Some(cached) = slot.as_ref() {
                 draw(cached);
@@ -325,7 +325,7 @@ fn decode_image(
 ) -> Option<(Pixels, (u32, u32))> {
     let owned;
     let raw = if compressed {
-        owned = winc_preview::image::inflate_zlib(data, MAX_INFLATED_BYTES).ok()?;
+        owned = winc_terminal::images::inflate_zlib(data, MAX_INFLATED_BYTES).ok()?;
         &owned[..]
     } else {
         data
@@ -333,7 +333,7 @@ fn decode_image(
 
     match format {
         ImageFormat::Png => {
-            let pixels = winc_preview::image::decode_bytes(raw).ok()?;
+            let pixels = winc_terminal::images::decode_bytes(raw).ok()?;
             let orig = (pixels.width, pixels.height);
             Some((shrink_if_needed(pixels), orig))
         }
@@ -378,5 +378,5 @@ fn shrink_if_needed(pixels: Pixels) -> Pixels {
     let scale = f64::from(MAX_EDGE) / f64::from(long);
     let w = (f64::from(pixels.width) * scale).round().max(1.0) as u32;
     let h = (f64::from(pixels.height) * scale).round().max(1.0) as u32;
-    winc_preview::image::resize(&pixels, w, h)
+    winc_terminal::images::resize(&pixels, w, h)
 }

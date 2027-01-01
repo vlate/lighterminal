@@ -1,0 +1,26 @@
+[package]
+name = "winc-image"
+description = "位图解码与缩放：PNG、JPEG、GIF、WebP、BMP、ICO，供终端与图片预览共用。"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+
+[dependencies]
+winc-i18n.workspace = true
+png.workspace = true
+zune-jpeg.workspace = true
+gif.workspace = true
+image-webp.workspace = true
+# 解压 zlib 流（终端图片协议与 xlsx 中的 deflate 数据）。
+miniz_oxide = { version = "0.8", default-features = false, features = ["with-alloc"] }
+
+# macOS：要缩小的 JPEG 交给系统的 ImageIO 按目标大小解码（见 src/imageio.rs）。
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2-core-foundation = { version = "0.3", default-features = false, features = ["std", "CFData", "CFDictionary", "CFNumber", "CFString", "CFCGTypes", "CFURL"] }
+objc2-core-graphics = { version = "0.3", default-features = false, features = ["std", "CGBitmapContext", "CGColorSpace", "CGContext", "CGDataProvider", "CGImage", "CGPDFDocument", "CGPDFPage"] }
+
+[lints]
+workspace = true
