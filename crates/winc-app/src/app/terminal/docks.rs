@@ -56,16 +56,7 @@ impl TerminalPanel {
     ///
     /// 默认位置改变时调用，两侧的终端都留在原来的位置。
     pub(super) fn swap_docks(&mut self) {
-        std::mem::swap(&mut self.primary, &mut self.other);
-        for group in self
-            .groups
-            .iter_mut()
-            .filter(|group| group.editor.is_none())
-        {
-            group.dock = group.dock.opposite();
-        }
-        self.primary.motion = None;
-        self.other.motion = None;
+        winc_terminal::panel::swap_docks(&mut self.primary, &mut self.other, &mut self.groups);
     }
 }
 

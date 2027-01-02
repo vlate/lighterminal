@@ -180,6 +180,22 @@ impl<Tab, EditorId> GroupState<Tab, EditorId> {
     }
 }
 
+/// 交换两侧停靠面板状态和非编辑器分组的归属。
+///
+/// 编辑器关联分组保留原停靠值，因为它们位于编辑器窗格中；两侧正在播放的换位动画会清除。
+pub fn swap_docks<Tab, EditorId>(
+    primary: &mut DockState,
+    other: &mut DockState,
+    groups: &mut [GroupState<Tab, EditorId>],
+) {
+    std::mem::swap(primary, other);
+    for group in groups.iter_mut().filter(|group| group.editor.is_none()) {
+        group.dock = group.dock.opposite();
+    }
+    primary.motion = None;
+    other.motion = None;
+}
+
 /// 终端标签拖放后的目标。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GroupDrop {
@@ -346,6 +362,52 @@ mod tests {
             )),
         );
         assert_eq!(state.shown(true), (0.875, true));
+    }
+
+    #[test]
+    fn swapping_docks_preserves_editor_groups_and_clears_motion() {
+        let clock = Clock::frozen(Duration::ZERO, Duration::from_millis(100));
+        let motion = PanelMotion {
+            from: 0.5,
+            moved: true,
+            clock,
+        };
+        let mut primary = DockState {
+            open: true,
+            maximized: true,
+            motion: Some(motion),
+            ..DockState::default()
+        };
+        let mut other = DockState {
+            motion: Some(motion),
+            ..DockState::default()
+        };
+        let mut groups = [
+            GroupState::<(), u8> {
+                dock: Dock::Primary,
+                ..GroupState::default()
+            },
+            GroupState::<(), u8> {
+                dock: Dock::Primary,
+                editor: Some(1),
+                ..GroupState::default()
+            },
+            GroupState::<(), u8> {
+                dock: Dock::Other,
+                ..GroupState::default()
+            },
+        ];
+
+        swap_docks(&mut primary, &mut other, &mut groups);
+
+        assert!(!primary.open);
+        assert!(other.open);
+        assert!(other.maximized);
+        assert!(primary.motion.is_none());
+        assert!(other.motion.is_none());
+        assert_eq!(groups[0].dock, Dock::Other);
+        assert_eq!(groups[1].dock, Dock::Primary);
+        assert_eq!(groups[2].dock, Dock::Primary);
     }
 
     #[test]
