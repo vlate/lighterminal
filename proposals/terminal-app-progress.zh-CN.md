@@ -1,8 +1,8 @@
 # `lighterminal` 独立 Terminal 应用：工作进度与已确定计划
 
-记录日期：2027-01-01
+记录日期：2027-01-02
 工作分支：`feat/terminal-only-app`（`dev` 为原基线，未被改写）
-暂停位置：**B3 面板状态机进行中**（已完成 A1–A3、B1、B2；B3 已下沉停靠状态与分栏几何）
+暂停位置：**B3 面板状态机进行中**（已完成 A1–A3、B1、B2；B3 已下沉停靠、分组状态与拖放几何）
 
 ## 已确定的执行路线与环境
 
@@ -241,16 +241,22 @@ cargo clippy --locked -p winc-terminal -p winc-app --all-targets -- -D warnings 
 - `TermGroup` 的数据结构已迁入共享层 `GroupState<Tab, EditorId>`；Winc 通过类型别名绑定
   `TermTab` 与 `winc_editor::DocumentId`，共享 crate 不直接依赖编辑器类型。`TerminalPanel`
   和依赖 `App` 的分组操作仍留在 `winc-app`。
-- 拖放目标 `GroupDrop` 和分栏内容区的边缘拆分/目标矩形计算已迁入 `winc-terminal::panel`；
-  Winc 仍负责命中测试、标签栏插入位置、焦点/浮层过滤和实际移动操作。新增共享层测试覆盖
-  中部放入、水平/垂直边缘拆分及避免拖空源栏。
+- 拖放目标 `GroupDrop`、布局输入 `GroupDropLayout` 和分栏内容区的边缘拆分/目标矩形计算已迁入
+  `winc-terminal::panel`；Winc 仍负责命中测试、标签栏插入位置、焦点/浮层过滤和实际移动操作。
+  新增共享层测试覆盖中部放入、水平/垂直边缘拆分及避免拖空源栏。
 - 云端验证（提交 `d7d144c26`、`5ca7fc0a3`）：`cargo fmt --all --check`、
   `cargo test --locked -j 2 -p winc-terminal --lib`（22 项）、
   `cargo test --locked -j 2 -p winc-app --lib terminal`（76 项）、
   `CARGO_INCREMENTAL=0 cargo clippy --locked -j 1 -p winc-terminal -p winc-app --all-targets -- -D warnings`
   全通过。
-- 当前本地未提交的 `GroupState` 与拖放计算抽取尚未在 Codespace 上验证；云端最后一次绿色验证
-  仍是 `5ca7fc0a3`。按既定协作流程同步分支后再运行 B3 验证命令。
+- 云端验证（提交 `3239660ed`）全部通过：
+
+  ```bash
+  cargo fmt --all --check
+  cargo test --locked -j 2 -p winc-terminal --lib       # 24 项通过
+  cargo test --locked -j 2 -p winc-app --lib terminal   # 76 项通过
+  CARGO_INCREMENTAL=0 cargo clippy --locked -j 1 -p winc-terminal -p winc-app --all-targets -- -D warnings
+  ```
 - 下一难点：`TerminalPanel` 与 `App` 的停靠、焦点、辅助标签、IME 深度交织；需将这些宿主
   行为与共享面板状态分开，再逐步迁移标签/列表遍历绘制。
 
@@ -266,12 +272,11 @@ cargo clippy --locked -p winc-terminal -p winc-app --all-targets -- -D warnings 
 | A3 | 已完成 | `images.rs` 的 OSC 52 图片解码拆到 `winc-image`，由 `winc-terminal::images` 重导出 |
 | B1 | 已完成 | `keys.rs` 按键编码、`paste` 路径引号下沉到 `winc-terminal::input` / `paste`；新增 `TerminalHost` 与 `NoticeKind` 并为 `App` 实现 |
 | B2 | 已完成 | 绘制层：网格与 `RenderCtx`、`field`（含单行输入绘制）、`icons`、`animation`（含 `Strip`）、`render::text`、`render::chrome` 与标签栏滚动排版已下沉；`tabs.rs`/`list.rs` 的遍历绘制随 B3 面板模型迁出 |
-| B3 | 进行中 | 面板状态机：`Dock`、`DockState`、`PanelMotion`、`group_cards` 已下沉；`TerminalPanel`/`TermGroup` 与 `App` 解耦待继续 |
+| B3 | 进行中 | 面板状态：停靠/分组状态与纯拖放几何已下沉；`TerminalPanel`/宿主行为与绘制遍历待继续 |
 | C1 | 待开始 | `helper.rs` 启动流程（WSL 分支改为注入回调）、`python.rs` |
 | C2 | 待开始 | `crates/lighterminal` 改为最小宿主：窗口、事件循环、主题/字体、隔离配置 |
 | C3 | 待开始 | 依赖裁剪并验证二进制不再含编辑器/Git/LSP/预览代码；Windows x64 便携包含 `winc-pty.exe` |
 
-B2 已完成并推送；B3 已下沉停靠状态、分栏几何与停靠动画状态机，当前云端与本地同步在
-`5ca7fc0a3`，该提交的 4 项验证全绿。随后本地将 `TermGroup` 数据结构迁入泛型共享状态，
-并迁移了纯拖放目标计算；两项改动尚未同步或验证。下一步继续拆分 `TerminalPanel` 的宿主
-行为，再迁移 `tabs.rs`/`list.rs` 的遍历绘制。
+B2 已完成并推送；B3 已下沉停靠状态、分栏几何与停靠动画状态机，并将分组数据和纯拖放目标
+计算迁入共享层。当前云端与本地同步在 `3239660ed`，B3 聚焦验证全通过。下一步继续拆分
+`TerminalPanel` 的宿主行为，再迁移 `tabs.rs`/`list.rs` 的遍历绘制。

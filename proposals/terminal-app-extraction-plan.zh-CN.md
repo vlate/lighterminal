@@ -46,7 +46,7 @@ issue 确认。
 
 ## 当前进展
 
-截至 2027-01-01，已完成 Terminal-only 实验入口和共享终端层的多阶段增量抽取，当前在
+截至 2027-01-02，已完成 Terminal-only 实验入口和共享终端层的多阶段增量抽取，当前在
 `feat/terminal-only-app` 分支进行 B3 面板状态机迁移。详细提交和验证记录见
 [`terminal-app-progress.zh-CN.md`](terminal-app-progress.zh-CN.md)。
 
@@ -58,9 +58,10 @@ issue 确认。
   `TerminalHost` 基础接口，以及网格绘制、通用界面原语、标签栏排版和滚动计算已逐步下沉到
   `winc-terminal`；原 Winc 应用继续委托共享实现。
 - B3 已将 `Dock`、`DockState`、`PanelMotion`、停靠动画状态和分栏几何下沉至共享层。
-- 最近一次记录的验证在 `5ca7fc0a3`：格式检查、`winc-terminal` 22 项测试、`winc-app`
-  Terminal 测试 76 项，以及受内存限制配置的 clippy 均通过。当前 HEAD
-  `0359e3953` 仅更新进度文档；详见进度记录中的命令和结果。
+- B3 又将分组状态抽为泛型 `GroupState<Tab, EditorId>`，并迁移 `GroupDrop` 和纯拖放目标计算；
+  Winc 仍在宿主侧处理编辑器 ID、命中测试和实际移动。
+- 最新验证在 `3239660ed`：`cargo fmt --all --check`、`winc-terminal` 24 项测试、
+  `winc-app` Terminal 76 项测试和单线程 clippy 均通过，命令详见进度记录。
 
 ### 尚未完成
 
