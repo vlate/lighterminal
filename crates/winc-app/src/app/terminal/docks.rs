@@ -324,22 +324,7 @@ impl App {
 
     /// 面板露出的比例（0 到 1）和动画中所在的一侧（在右边为真）。
     pub(in crate::app) fn dock_shown(&self, dock: Dock) -> (f32, bool) {
-        let right = self.dock_right(dock);
-        let state = self.terminal.dock(dock);
-        let target = if state.open { 1.0 } else { 0.0 };
-        let Some(motion) = state.motion else {
-            return (target, right);
-        };
-        if !motion.moved {
-            return (motion.clock.between(motion.from, target), right);
-        }
-        let ease = |t: f32| 1.0 - (1.0 - t.min(1.0)).powi(3);
-        let t = motion.clock.linear() * 2.0;
-        if t < 1.0 {
-            (1.0 - ease(t), !right)
-        } else {
-            (ease(t - 1.0), right)
-        }
+        self.terminal.dock(dock).shown(self.dock_right(dock))
     }
 
     /// 返回面板命令的目标：焦点所在的停靠面板、占满编辑区一栏的面板或默认面板。

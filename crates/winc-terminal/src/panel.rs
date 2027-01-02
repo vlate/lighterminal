@@ -62,6 +62,23 @@ pub struct DockState {
 }
 
 impl DockState {
+    /// 面板露出的比例和动画中所在的一侧；`right` 表示目标位置在右边。
+    pub fn shown(&self, right: bool) -> (f32, bool) {
+        let target = if self.open { 1.0 } else { 0.0 };
+        let Some(motion) = self.motion else {
+            return (target, right);
+        };
+        if !motion.moved {
+            return (motion.clock.between(motion.from, target), right);
+        }
+        let t = motion.clock.linear() * 2.0;
+        if t < 1.0 {
+            (1.0 - crate::animation::ease_out(t), !right)
+        } else {
+            (crate::animation::ease_out(t - 1.0), right)
+        }
+    }
+
     /// 终端面板铺满编辑区一栏的程度：0 是平常的大小，1 是铺满。最大化、还原时随时钟过渡。
     pub fn fill(&self) -> f32 {
         match self.grow {
@@ -290,6 +307,46 @@ pub fn group_cards(card: Rect, shares: &[f32], column: bool, divider: f32) -> Ve
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::time::Duration;
+
+    #[test]
+    fn dock_shown_tracks_open_and_move_animations() {
+        let mut state = DockState {
+            open: true,
+            ..DockState::default()
+        };
+        assert_eq!(state.shown(true), (1.0, true));
+
+        state.set_motion(
+            0.0,
+            false,
+            Some(Clock::frozen(
+                Duration::from_millis(50),
+                Duration::from_millis(100),
+            )),
+        );
+        assert_eq!(state.shown(false), (0.875, false));
+
+        state.set_motion(
+            1.0,
+            true,
+            Some(Clock::frozen(
+                Duration::from_millis(25),
+                Duration::from_millis(100),
+            )),
+        );
+        assert_eq!(state.shown(true), (0.125, false));
+
+        state.set_motion(
+            1.0,
+            true,
+            Some(Clock::frozen(
+                Duration::from_millis(75),
+                Duration::from_millis(100),
+            )),
+        );
+        assert_eq!(state.shown(true), (0.875, true));
+    }
 
     #[test]
     fn group_drop_splits_at_edges_and_rejects_emptying_the_source() {
