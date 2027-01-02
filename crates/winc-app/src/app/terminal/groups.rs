@@ -679,15 +679,17 @@ impl App {
         let content = Rect::new(card.x, top, card.w, card.bottom() - top);
         let length = if column { content.h } else { content.w };
         winc_terminal::panel::group_drop_at(
-            card,
-            content,
+            winc_terminal::panel::GroupDropLayout {
+                card,
+                content,
+                group,
+                column,
+                edge: drop_edge(length),
+                dock,
+            },
             (x, y),
-            group,
             from,
             self.terminal.group_tabs(group).len(),
-            column,
-            drop_edge(length),
-            dock,
         )
     }
 

@@ -177,42 +177,84 @@ pub enum GroupDrop {
     New(usize, Dock),
 }
 
+/// 计算分组拖放目标所需的卡片与布局状态。
+#[derive(Debug, Clone, Copy)]
+pub struct GroupDropLayout {
+    /// 包含标签栏的完整卡片。
+    pub card: Rect,
+    /// 不含标签栏的可放置内容区域。
+    pub content: Rect,
+    /// 目标分组的排列索引。
+    pub group: usize,
+    /// 分组是否沿垂直方向排列。
+    pub column: bool,
+    /// 靠近边缘时拆分新栏的阈值。
+    pub edge: f32,
+    /// 目标分组所属的停靠面板。
+    pub dock: Dock,
+}
+
 /// 根据栏内容区中的指针位置计算拖放目标。
 ///
 /// 靠近排列方向两端时新建一栏，否则放入当前栏。若拖动源和目标是同一栏，栏中至少要有两个
 /// 标签才允许拆分。
 pub fn group_drop_at(
-    card: Rect,
-    content: Rect,
+    layout: GroupDropLayout,
     position: (f32, f32),
-    group: usize,
     from: Option<usize>,
     tab_count: usize,
-    column: bool,
-    edge: f32,
-    dock: Dock,
 ) -> Option<(GroupDrop, Rect)> {
-    let focused = Some(group) == from;
-    let (from_start, length) = match column {
-        false => (position.0 - content.x, content.w),
-        true => (position.1 - content.y, content.h),
+    let focused = Some(layout.group) == from;
+    let (from_start, length) = match layout.column {
+        false => (position.0 - layout.content.x, layout.content.w),
+        true => (position.1 - layout.content.y, layout.content.h),
     };
-    if from_start.min(length - from_start) >= edge {
-        return (!focused).then_some((GroupDrop::Into { group, at: None }, card));
+    if from_start.min(length - from_start) >= layout.edge {
+        return (!focused).then_some((
+            GroupDrop::Into {
+                group: layout.group,
+                at: None,
+            },
+            layout.card,
+        ));
     }
     if focused && tab_count < 2 {
         return None;
     }
     let before = from_start / length.max(1.0) < 0.5;
     let half = |n: f32| (n / 2.0).round();
-    let area = match (column, before) {
-        (false, true) => Rect::new(card.x, card.y, half(card.w), card.h),
-        (false, false) => Rect::new(card.right() - half(card.w), card.y, half(card.w), card.h),
-        (true, true) => Rect::new(card.x, card.y, card.w, half(card.h)),
-        (true, false) => Rect::new(card.x, card.bottom() - half(card.h), card.w, half(card.h)),
+    let area = match (layout.column, before) {
+        (false, true) => Rect::new(
+            layout.card.x,
+            layout.card.y,
+            half(layout.card.w),
+            layout.card.h,
+        ),
+        (false, false) => Rect::new(
+            layout.card.right() - half(layout.card.w),
+            layout.card.y,
+            half(layout.card.w),
+            layout.card.h,
+        ),
+        (true, true) => Rect::new(
+            layout.card.x,
+            layout.card.y,
+            layout.card.w,
+            half(layout.card.h),
+        ),
+        (true, false) => Rect::new(
+            layout.card.x,
+            layout.card.bottom() - half(layout.card.h),
+            layout.card.w,
+            half(layout.card.h),
+        ),
     };
-    let at = if before { group } else { group + 1 };
-    Some((GroupDrop::New(at, dock), area))
+    let at = if before {
+        layout.group
+    } else {
+        layout.group + 1
+    };
+    Some((GroupDrop::New(at, layout.dock), area))
 }
 
 /// 按份额 `shares` 把面板 `card` 分给各栏；`column` 为真时上下排，`divider` 为相邻栏的
@@ -253,68 +295,40 @@ mod tests {
     fn group_drop_splits_at_edges_and_rejects_emptying_the_source() {
         let card = Rect::new(0.0, 0.0, 300.0, 100.0);
         let content = Rect::new(0.0, 20.0, 300.0, 80.0);
-        let (target, area) = group_drop_at(
+        let layout = GroupDropLayout {
             card,
             content,
-            (20.0, 50.0),
-            1,
-            None,
-            1,
-            false,
-            75.0,
-            Dock::Other,
-        )
-        .unwrap();
+            group: 1,
+            column: false,
+            edge: 75.0,
+            dock: Dock::Other,
+        };
+        let (target, area) = group_drop_at(layout, (20.0, 50.0), None, 1).unwrap();
         assert_eq!(target, GroupDrop::New(1, Dock::Other));
         assert_eq!(area, Rect::new(0.0, 0.0, 150.0, 100.0));
 
-        assert_eq!(
-            group_drop_at(
-                card,
-                content,
-                (20.0, 50.0),
-                1,
-                Some(1),
-                1,
-                false,
-                75.0,
-                Dock::Other,
-            ),
-            None
-        );
+        assert_eq!(group_drop_at(layout, (20.0, 50.0), Some(1), 1), None);
     }
 
     #[test]
     fn group_drop_places_in_the_middle_or_splits_vertically() {
         let card = Rect::new(0.0, 0.0, 200.0, 200.0);
         let content = Rect::new(0.0, 30.0, 200.0, 170.0);
+        let layout = GroupDropLayout {
+            card,
+            content,
+            group: 2,
+            column: true,
+            edge: 56.0,
+            dock: Dock::Primary,
+        };
         assert_eq!(
-            group_drop_at(
-                card,
-                content,
-                (100.0, 100.0),
-                2,
-                None,
-                1,
-                true,
-                56.0,
-                Dock::Primary,
-            ),
+            group_drop_at(layout, (100.0, 100.0), None, 1),
             Some((GroupDrop::Into { group: 2, at: None }, card))
         );
 
         assert_eq!(
-            group_drop_at(
-                card,
-                content,
-                (100.0, 40.0),
-                2,
-                None,
-                1,
-                true,
-                56.0,
-                Dock::Primary,
-            ),
+            group_drop_at(layout, (100.0, 40.0), None, 1),
             Some((
                 GroupDrop::New(2, Dock::Primary),
                 Rect::new(0.0, 0.0, 200.0, 100.0)
