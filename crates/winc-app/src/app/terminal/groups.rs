@@ -5,7 +5,6 @@
 //! 处理其他栏时临时换入（[`App::with_terminal_group`]）；归属和可见性始终保留在原始栏槽位中。
 //! 栏内终端仍可拆分（[`super::split`]）。
 
-use super::strip::Strip;
 use super::*;
 use crate::app::Hover;
 use crate::app::workspace::panes::{DIVIDER, GRIP, drop_edge};
@@ -15,53 +14,10 @@ use crate::app::workspace::panes::{DIVIDER, GRIP, drop_edge};
 /// 取自调参：放得下一个收窄的标签、「+」和几个按钮，或者标签栏加四五行。
 const GROUP_MIN: f32 = 160.0;
 
-/// 不在用的一栏。正在用的一栏在 `TerminalPanel::groups` 里只占位置、记份额。
-#[derive(Default)]
-pub(crate) struct TermGroup {
-    /// 各标签。
-    pub tabs: Vec<TermTab>,
-    /// 这一栏正在看的标签。
-    pub active: usize,
-    /// 这一栏标签栏的动画和拖动。
-    pub strip: Strip,
-    /// 这一栏占面板的份额：各栏按份额的比例分面板，新的分栏让各栏平分。
-    pub share: f32,
-    /// 这一栏所属的停靠面板。
-    pub dock: Dock,
-    /// 编辑器中的终端标签；为 `None` 时这一栏停靠在终端面板里。
-    pub editor: Option<winc_editor::DocumentId>,
-    /// 编辑器标签正在某个窗格中显示。面板栏的可见性由所属面板的展开和最大化状态决定。
-    pub shown: bool,
-}
+/// 终端分组状态在 Winc 应用中的终端标签和编辑器文档类型适配。
+pub(crate) type TermGroup = winc_terminal::panel::GroupState<TermTab, winc_editor::DocumentId>;
 
-impl TermGroup {
-    /// 空的一栏，份额为 1。
-    fn new() -> TermGroup {
-        TermGroup::empty(1.0)
-    }
-
-    /// 空的一栏，份额为 `share`。
-    pub(crate) fn empty(share: f32) -> TermGroup {
-        TermGroup {
-            share,
-            ..TermGroup::default()
-        }
-    }
-}
-
-/// 拖动标签、移到新分栏时标签去哪里。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum GroupDrop {
-    /// 放进第 `group` 栏的第 `at` 个位置（`None` 是最后）。
-    Into {
-        /// 第几栏。
-        group: usize,
-        /// 放在这一栏的第几个位置。
-        at: Option<usize>,
-    },
-    /// 在指定位置新加一栏并放入标签，第二个参数为新栏所属的停靠面板。
-    New(usize, Dock),
-}
+pub(crate) use winc_terminal::panel::GroupDrop;
 
 /// 按份额 `shares` 把面板 `card` 分给各栏；`column` 为真时上下排。每一栏都是完整的一块，
 /// 有自己的标签栏；分隔线宽度取工作区的 [`DIVIDER`]。
@@ -720,28 +676,19 @@ impl App {
             return (!focused).then(|| self.terminal_tab_slot(group, card, x));
         }
         let column = self.dock_shown(dock).1;
-        // 沿排列方向离两端的距离，以及贴边拆分的一条的宽度（与编辑区的窗格相同）。
-        let (from_start, len) = match column {
-            false => (x - card.x, card.w),
-            true => (y - top, card.bottom() - top),
-        };
-        if from_start.min(len - from_start) >= drop_edge(len) {
-            return (!focused).then_some((GroupDrop::Into { group, at: None }, card));
-        }
-        let r = from_start / len.max(1.0);
-        if focused && self.terminal.group_tabs(group).len() < 2 {
-            return None;
-        }
-        let before = r < 0.5;
-        let half = |n: f32| (n / 2.0).round();
-        let area = match (column, before) {
-            (false, true) => Rect::new(card.x, card.y, half(card.w), card.h),
-            (false, false) => Rect::new(card.right() - half(card.w), card.y, half(card.w), card.h),
-            (true, true) => Rect::new(card.x, card.y, card.w, half(card.h)),
-            (true, false) => Rect::new(card.x, card.bottom() - half(card.h), card.w, half(card.h)),
-        };
-        let at = if before { group } else { group + 1 };
-        Some((GroupDrop::New(at, dock), area))
+        let content = Rect::new(card.x, top, card.w, card.bottom() - top);
+        let length = if column { content.h } else { content.w };
+        winc_terminal::panel::group_drop_at(
+            card,
+            content,
+            (x, y),
+            group,
+            from,
+            self.terminal.group_tabs(group).len(),
+            column,
+            drop_edge(length),
+            dock,
+        )
     }
 
     /// 拖到第 `group` 栏（在 `card`）的标签栏那一行横坐标 `x` 处：插在哪个位置，以及那里的竖线。

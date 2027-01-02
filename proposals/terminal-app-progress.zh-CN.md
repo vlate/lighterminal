@@ -238,14 +238,21 @@ cargo clippy --locked -p winc-terminal -p winc-app --all-targets -- -D warnings 
 - `DockState` 进一步封装动画状态机：`animating`、`set_motion`、`set_bg`；`docks.rs` 的
   出现/收起、换位置与底色过渡改为调用共享方法，`app/animation.rs` 与
   `app/editor/editing.rs` 的动画判定改为 `DockState::animating()`。
+- `TermGroup` 的数据结构已迁入共享层 `GroupState<Tab, EditorId>`；Winc 通过类型别名绑定
+  `TermTab` 与 `winc_editor::DocumentId`，共享 crate 不直接依赖编辑器类型。`TerminalPanel`
+  和依赖 `App` 的分组操作仍留在 `winc-app`。
+- 拖放目标 `GroupDrop` 和分栏内容区的边缘拆分/目标矩形计算已迁入 `winc-terminal::panel`；
+  Winc 仍负责命中测试、标签栏插入位置、焦点/浮层过滤和实际移动操作。新增共享层测试覆盖
+  中部放入、水平/垂直边缘拆分及避免拖空源栏。
 - 云端验证（提交 `d7d144c26`、`5ca7fc0a3`）：`cargo fmt --all --check`、
   `cargo test --locked -j 2 -p winc-terminal --lib`（22 项）、
   `cargo test --locked -j 2 -p winc-app --lib terminal`（76 项）、
   `CARGO_INCREMENTAL=0 cargo clippy --locked -j 1 -p winc-terminal -p winc-app --all-targets -- -D warnings`
   全通过。
-- 下一难点：`TermGroup` 同时持有 `TermTab` 与 `winc_editor::DocumentId`，`TerminalPanel` 与
-  `App` 的停靠、焦点、辅助标签、IME 深度交织；继续下沉前需先定义共享终端面板的宿主接口与
-  简化停靠模型，避免把编辑器 ID 带入 `winc-terminal`。
+- 当前本地未提交的 `GroupState` 与拖放计算抽取尚未在 Codespace 上验证；云端最后一次绿色验证
+  仍是 `5ca7fc0a3`。按既定协作流程同步分支后再运行 B3 验证命令。
+- 下一难点：`TerminalPanel` 与 `App` 的停靠、焦点、辅助标签、IME 深度交织；需将这些宿主
+  行为与共享面板状态分开，再逐步迁移标签/列表遍历绘制。
 
 ## 已确定的工作计划（待执行）
 
@@ -265,5 +272,6 @@ cargo clippy --locked -p winc-terminal -p winc-app --all-targets -- -D warnings 
 | C3 | 待开始 | 依赖裁剪并验证二进制不再含编辑器/Git/LSP/预览代码；Windows x64 便携包含 `winc-pty.exe` |
 
 B2 已完成并推送；B3 已下沉停靠状态、分栏几何与停靠动画状态机，当前云端与本地同步在
-`5ca7fc0a3`，4 项验证全绿。下一步继续 B3：设计共享终端面板的宿主接口与简化停靠模型，
-再逐步迁出 `TerminalPanel`、`TermGroup` 及 `tabs.rs`/`list.rs` 的遍历绘制。
+`5ca7fc0a3`，该提交的 4 项验证全绿。随后本地将 `TermGroup` 数据结构迁入泛型共享状态，
+并迁移了纯拖放目标计算；两项改动尚未同步或验证。下一步继续拆分 `TerminalPanel` 的宿主
+行为，再迁移 `tabs.rs`/`list.rs` 的遍历绘制。

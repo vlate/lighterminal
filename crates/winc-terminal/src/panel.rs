@@ -5,6 +5,7 @@
 use cpui_render::{Color, Rect};
 
 use crate::animation::Clock;
+use crate::animation::strip::Strip;
 
 /// 终端面板相对于默认位置的归属。
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
@@ -112,6 +113,108 @@ impl DockState {
     }
 }
 
+/// 终端分组及宿主维护的编辑器关联。
+///
+/// 分组持有终端标签和显示状态；`EditorId` 允许宿主关联编辑器文档，而不让共享终端 crate
+/// 依赖该编辑器的数据模型。
+pub struct GroupState<Tab, EditorId> {
+    /// 分组中的标签。
+    pub tabs: Vec<Tab>,
+    /// 当前活动标签的索引。
+    pub active: usize,
+    /// 标签栏动画和拖动状态。
+    pub strip: Strip,
+    /// 分组占所属停靠栏可用空间的份额。
+    pub share: f32,
+    /// 分组所属的停靠面板。
+    pub dock: Dock,
+    /// 关联的宿主编辑器文档；没有关联时为 `None`。
+    pub editor: Option<EditorId>,
+    /// 包含此分组的编辑器标签当前是否可见。
+    pub shown: bool,
+}
+
+impl<Tab, EditorId> Default for GroupState<Tab, EditorId> {
+    fn default() -> Self {
+        Self {
+            tabs: Vec::new(),
+            active: 0,
+            strip: Strip::default(),
+            share: 0.0,
+            dock: Dock::default(),
+            editor: None,
+            shown: false,
+        }
+    }
+}
+
+impl<Tab, EditorId> GroupState<Tab, EditorId> {
+    /// 创建默认份额的空分组。
+    pub fn new() -> Self {
+        Self::empty(1.0)
+    }
+
+    /// 创建指定份额的空分组。
+    pub fn empty(share: f32) -> Self {
+        Self {
+            share,
+            ..Self::default()
+        }
+    }
+}
+
+/// 终端标签拖放后的目标。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GroupDrop {
+    /// 放进第 `group` 栏的第 `at` 个位置；`None` 表示放在末尾。
+    Into {
+        /// 目标栏序号。
+        group: usize,
+        /// 目标栏中的插入位置。
+        at: Option<usize>,
+    },
+    /// 在指定位置新建一栏并放入标签。
+    New(usize, Dock),
+}
+
+/// 根据栏内容区中的指针位置计算拖放目标。
+///
+/// 靠近排列方向两端时新建一栏，否则放入当前栏。若拖动源和目标是同一栏，栏中至少要有两个
+/// 标签才允许拆分。
+pub fn group_drop_at(
+    card: Rect,
+    content: Rect,
+    position: (f32, f32),
+    group: usize,
+    from: Option<usize>,
+    tab_count: usize,
+    column: bool,
+    edge: f32,
+    dock: Dock,
+) -> Option<(GroupDrop, Rect)> {
+    let focused = Some(group) == from;
+    let (from_start, length) = match column {
+        false => (position.0 - content.x, content.w),
+        true => (position.1 - content.y, content.h),
+    };
+    if from_start.min(length - from_start) >= edge {
+        return (!focused).then_some((GroupDrop::Into { group, at: None }, card));
+    }
+    if focused && tab_count < 2 {
+        return None;
+    }
+    let before = from_start / length.max(1.0) < 0.5;
+    let half = |n: f32| (n / 2.0).round();
+    let area = match (column, before) {
+        (false, true) => Rect::new(card.x, card.y, half(card.w), card.h),
+        (false, false) => Rect::new(card.right() - half(card.w), card.y, half(card.w), card.h),
+        (true, true) => Rect::new(card.x, card.y, card.w, half(card.h)),
+        (true, false) => Rect::new(card.x, card.bottom() - half(card.h), card.w, half(card.h)),
+    };
+    let at = if before { group } else { group + 1 };
+    Some((GroupDrop::New(at, dock), area))
+}
+
 /// 按份额 `shares` 把面板 `card` 分给各栏；`column` 为真时上下排，`divider` 为相邻栏的
 /// 分隔线宽度。每一栏都是完整的一块，有自己的标签栏。
 pub fn group_cards(card: Rect, shares: &[f32], column: bool, divider: f32) -> Vec<Rect> {
@@ -145,6 +248,79 @@ pub fn group_cards(card: Rect, shares: &[f32], column: bool, divider: f32) -> Ve
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn group_drop_splits_at_edges_and_rejects_emptying_the_source() {
+        let card = Rect::new(0.0, 0.0, 300.0, 100.0);
+        let content = Rect::new(0.0, 20.0, 300.0, 80.0);
+        let (target, area) = group_drop_at(
+            card,
+            content,
+            (20.0, 50.0),
+            1,
+            None,
+            1,
+            false,
+            75.0,
+            Dock::Other,
+        )
+        .unwrap();
+        assert_eq!(target, GroupDrop::New(1, Dock::Other));
+        assert_eq!(area, Rect::new(0.0, 0.0, 150.0, 100.0));
+
+        assert_eq!(
+            group_drop_at(
+                card,
+                content,
+                (20.0, 50.0),
+                1,
+                Some(1),
+                1,
+                false,
+                75.0,
+                Dock::Other,
+            ),
+            None
+        );
+    }
+
+    #[test]
+    fn group_drop_places_in_the_middle_or_splits_vertically() {
+        let card = Rect::new(0.0, 0.0, 200.0, 200.0);
+        let content = Rect::new(0.0, 30.0, 200.0, 170.0);
+        assert_eq!(
+            group_drop_at(
+                card,
+                content,
+                (100.0, 100.0),
+                2,
+                None,
+                1,
+                true,
+                56.0,
+                Dock::Primary,
+            ),
+            Some((GroupDrop::Into { group: 2, at: None }, card))
+        );
+
+        assert_eq!(
+            group_drop_at(
+                card,
+                content,
+                (100.0, 40.0),
+                2,
+                None,
+                1,
+                true,
+                56.0,
+                Dock::Primary,
+            ),
+            Some((
+                GroupDrop::New(2, Dock::Primary),
+                Rect::new(0.0, 0.0, 200.0, 100.0)
+            ))
+        );
+    }
 
     #[test]
     fn group_cards_cover_the_card_without_overlap() {

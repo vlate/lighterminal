@@ -46,57 +46,37 @@ issue 确认。
 
 ## 当前进展
 
-截至 2026-12-22，已完成一个可运行的 Terminal-only 实验入口及其运行时隔离。此阶段没有
-拆分 Terminal UI，也没有缩小 `lighterminal` 的 Cargo 构建依赖。
+截至 2027-01-01，已完成 Terminal-only 实验入口和共享终端层的多阶段增量抽取，当前在
+`feat/terminal-only-app` 分支进行 B3 面板状态机迁移。详细提交和验证记录见
+[`terminal-app-progress.zh-CN.md`](terminal-app-progress.zh-CN.md)。
 
 ### 已完成
 
-- 新增 `crates/lighterminal` 入口，调用 `winc_app::run_terminal()`；拒绝从命令行打开文件、
-  目录或远程目标，并使用独立的 `lighterminal` 配置和状态目录。
-- 保存、恢复无工作区时的本机 Terminal 会话；Terminal-only 状态丢弃编辑器和远程现场。
-- Terminal-only 模式强制以 Terminal 为启动页并安排首次空闲时打开终端，不依赖普通应用的
-  `editor.startupView` 配置。
-- 启动模式改为常量泛型，为 release LTO 提供分支裁剪机会；目前尚未实现有效的模块级二进制裁剪。
-- 已建立 `winc-terminal` 共享 crate，并按 `layout`、`selection`、`viewport` 拆分纯终端逻辑。
-  网格位置、选区计算、折叠行映射和滚动视口状态均已移入共享层；`TermTab` 使用共享的
-  `ViewportState` 与 `DisplayLayout`，负责提供命令块和历史范围等应用数据，根模块重导出保留
-  原调用入口。现阶段仍是增量边界抽取，Terminal-only 构建尚未移除 `winc-app` 依赖。
-- 增加明确的 Terminal-only 应用模式。快捷键、命令面板、编辑器菜单、文件/目录选择器、
-  最近项目、外部打开事件和拖放入口均阻止启动编辑器功能；拖到 Terminal 上的路径仍可输入。
-- 收敛 Terminal-only 设置分类，仅显示终端设置页；独立设置窗口继承 Terminal-only 标识，
-  其他设置页及快捷键编辑入口不可进入。
-- Windows GNU 构建会将复用的 Winc 图标资源嵌入可执行文件。用户验证最新便携包后确认窗口可打开，
-  但包内缺少 `winc-pty.exe`，因此终端无法启动；按用户要求暂不重新打包。
-- Terminal-only 便携包必须在主程序旁包含 `winc-pty.exe`；单独构建或打包 `lighterminal.exe`
-  会导致终端无法启动。后续构建命令需同时指定 `-p lighterminal -p winc-pty`。
-- README 中补充了实验性入口与当前复用 `winc-app` 的说明。
-- 已通过以下本机验证：`cargo fmt --all --check`、
-  `cargo test --locked -p winc-layout terminal_only_tests`（2 项）、
-  `cargo test --locked -p winc-app terminal_only --lib`（9 项）、
-  `cargo clippy --locked -p winc-terminal -p winc-layout -p winc-app --all-targets -- -D warnings`。
-- 本次共享布局、选区与视口状态验证通过：`cargo test -p winc-terminal`（6 项）、
-  `cargo test -p winc-app app::terminal::tab::tests`（3 项）、
-  `cargo test -p winc-app --lib terminal`（79 项）、
-  `cargo fmt --all --check`、`cargo clippy --locked -p winc-terminal -p winc-app --all-targets -- -D warnings`。
-- 全量 `winc-app` 单元测试 574 项通过、2 项既有 Git 测试失败；`cargo xtask test` 通过依赖分层检查后，
-  被 `app/remote.rs` 和 `winc.rs` 超过 1500 行的现有规模限制阻断。
+- `lighterminal` 实验入口、独立配置/状态目录、Terminal-only 运行时隔离及本机终端现场恢复；
+  入口目前仍通过 `winc_app::run_terminal()` 启动。
+- C、A1–A3、B1、B2 已完成：纯终端计算、查找匹配器、图片解码、按键编码、剪贴板规则、
+  `TerminalHost` 基础接口，以及网格绘制、通用界面原语、标签栏排版和滚动计算已逐步下沉到
+  `winc-terminal`；原 Winc 应用继续委托共享实现。
+- B3 已将 `Dock`、`DockState`、`PanelMotion`、停靠动画状态和分栏几何下沉至共享层。
+- 最近一次记录的验证在 `5ca7fc0a3`：格式检查、`winc-terminal` 22 项测试、`winc-app`
+  Terminal 测试 76 项，以及受内存限制配置的 clippy 均通过。当前 HEAD
+  `0359e3953` 仅更新进度文档；详见进度记录中的命令和结果。
 
 ### 尚未完成
 
-- [`crates/lighterminal/Cargo.toml`](../crates/lighterminal/Cargo.toml) 仍直接依赖
-  `winc-app`；依赖树包含 `winc-editor`、`winc-preview`、LSP、Git 等模块。运行时禁用入口
-  不等于从构建图或二进制中移除代码。
-- 本次 Windows GNU release EXE 为 27,106,304 字节；比此前构建的 27,097,600 字节增加
-  8,704 字节，因此尚未达到减小二进制的目标。有效缩减仍需建立共享 Terminal 边界并从
-  Terminal-only 构建图中排除非终端模块。
-- 便携包尚未验证 helper 部署；当前 ZIP 仅含主程序，故无法启动终端。构建检查及下一次打包
-  必须同时包含同目标的 `winc-pty.exe`。
-- Terminal UI、输入、标签、分栏和会话逻辑仍由 `winc-app::App` 承载；`winc-terminal` 当前承载
-  布局、选区与视口模型及相应纯计算，还没有共享 UI 或最小 Terminal 窗口宿主。
-- 目前只验证了 Linux 主机上的 Windows x64 GNU 交叉构建；macOS、Windows 真机、其他
-  Windows 架构、正式安装包、CI 发布流程和配置迁移均未完成。
-后续优先完成“建立可复用的 Terminal 边界”，先让原 Winc 应用使用共享层，再让
-`lighterminal` 接入；在此之前不应声称编辑器依赖已从独立应用中裁掉。
+- B3 仍在进行：分组状态已迁入泛型 `winc_terminal::panel::GroupState<Tab, EditorId>`；
+  Winc 通过适配类型别名绑定 `TermTab` 和 `winc_editor::DocumentId`，共享 crate 不依赖编辑器模型。
+  `GroupDrop` 及分栏内容区的纯拖放目标计算也已迁入共享层。`TerminalPanel`、焦点/辅助标签
+  集成、会话停靠逻辑和标签/列表遍历绘制仍在 `winc-app`，下一步需继续拆分这些宿主行为。
+- C1 尚未开始：抽取本机 helper 启动和 Python 运行配置，同时将 WSL/远程分支留在原应用适配层。
+- C2、C3 尚未开始：`crates/lighterminal/Cargo.toml` 仍直接依赖 `winc-app`，没有最小窗口宿主；
+  编辑器、Git、LSP、预览等依赖和代码仍在构建图中。
+- 便携包曾缺少 `winc-pty.exe`，因此终端无法启动；重新验证打包时必须包含同目标 helper。
+- macOS、Windows 真机、其他 Windows 架构、正式安装包、CI 发布和配置迁移仍未验证或完成。
+
+下一步按详细进度记录继续 B3，优先明确共享面板状态与宿主边界，再迁移可独立于 `App` 的状态；
+每个阶段先保证原 Winc 继续使用共享实现并通过聚焦验证，之后再进入 C1–C3。当前不能声称
+`lighterminal` 已从编辑器依赖或代码中裁剪。
 
 ## 建议实施步骤
 
