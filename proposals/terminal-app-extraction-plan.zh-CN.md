@@ -59,8 +59,9 @@ issue 确认。
   `winc-terminal`；原 Winc 应用继续委托共享实现。
 - B3 已将 `Dock`、`DockState`、`PanelMotion`、停靠动画状态和分栏几何下沉至共享层。
 - B3 又将分组状态抽为泛型 `GroupState<Tab, EditorId>`，并迁移 `GroupDrop` 和纯拖放目标计算；
-  Winc 仍在宿主侧处理编辑器 ID、命中测试和实际移动。
-- 最新验证在 `3239660ed`：`cargo fmt --all --check`、`winc-terminal` 24 项测试、
+  Winc 仍在宿主侧处理编辑器 ID、命中测试和实际移动；面板显隐/换位动画插值由共享
+  `DockState::shown` 计算。
+- 最新验证在 `262efa347`：`cargo fmt --all --check`、`winc-terminal` 25 项测试、
   `winc-app` Terminal 76 项测试和单线程 clippy 均通过，命令详见进度记录。
 
 ### 尚未完成

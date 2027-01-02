@@ -2,7 +2,7 @@
 
 记录日期：2027-01-02
 工作分支：`feat/terminal-only-app`（`dev` 为原基线，未被改写）
-暂停位置：**B3 面板状态机进行中**（已完成 A1–A3、B1、B2；B3 已下沉停靠、分组状态与拖放几何）
+暂停位置：**B3 面板状态机进行中**（已完成 A1–A3、B1、B2；B3 已下沉停靠、分组和显隐动画状态）
 
 ## 已确定的执行路线与环境
 
@@ -236,7 +236,7 @@ cargo clippy --locked -p winc-terminal -p winc-app --all-targets -- -D warnings 
   `group_cards`（按份额分栏，含覆盖完整卡片的单元测试）；`winc-app` 的 `app/terminal.rs`、
   `app/terminal/docks.rs`、`app/terminal/groups.rs` 改为重导出或薄委托。
 - `DockState` 进一步封装动画状态机：`animating`、`set_motion`、`set_bg`；`docks.rs` 的
-  出现/收起、换位置与底色过渡改为调用共享方法，`app/animation.rs` 与
+  出现/收起、换位置、显隐插值与底色过渡改为调用共享方法，`app/animation.rs` 与
   `app/editor/editing.rs` 的动画判定改为 `DockState::animating()`。
 - `TermGroup` 的数据结构已迁入共享层 `GroupState<Tab, EditorId>`；Winc 通过类型别名绑定
   `TermTab` 与 `winc_editor::DocumentId`，共享 crate 不直接依赖编辑器类型。`TerminalPanel`
@@ -257,6 +257,9 @@ cargo clippy --locked -p winc-terminal -p winc-app --all-targets -- -D warnings 
   cargo test --locked -j 2 -p winc-app --lib terminal   # 76 项通过
   CARGO_INCREMENTAL=0 cargo clippy --locked -j 1 -p winc-terminal -p winc-app --all-targets -- -D warnings
   ```
+- 云端验证（提交 `262efa347`）全部通过：`cargo fmt --all --check`、
+  `cargo test --locked -j 2 -p winc-terminal --lib`（25 项）、
+  `cargo test --locked -j 2 -p winc-app --lib terminal`（76 项）和单线程 clippy。
 - 下一难点：`TerminalPanel` 与 `App` 的停靠、焦点、辅助标签、IME 深度交织；需将这些宿主
   行为与共享面板状态分开，再逐步迁移标签/列表遍历绘制。
 
@@ -278,5 +281,5 @@ cargo clippy --locked -p winc-terminal -p winc-app --all-targets -- -D warnings 
 | C3 | 待开始 | 依赖裁剪并验证二进制不再含编辑器/Git/LSP/预览代码；Windows x64 便携包含 `winc-pty.exe` |
 
 B2 已完成并推送；B3 已下沉停靠状态、分栏几何与停靠动画状态机，并将分组数据和纯拖放目标
-计算迁入共享层。当前云端与本地同步在 `3239660ed`，B3 聚焦验证全通过。下一步继续拆分
-`TerminalPanel` 的宿主行为，再迁移 `tabs.rs`/`list.rs` 的遍历绘制。
+计算及显隐动画插值迁入共享层。当前云端与本地同步在 `262efa347`，B3 聚焦验证全通过。
+下一步继续拆分 `TerminalPanel` 的宿主行为，再迁移 `tabs.rs`/`list.rs` 的遍历绘制。
